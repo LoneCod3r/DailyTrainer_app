@@ -87,6 +87,8 @@ export function PracticeSession({
     sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
+  // `withCheckIn` false ("Skip"): only the completion is saved, with no
+  // check-in data at all.
   async function save(withCheckIn: boolean) {
     setSaving(true);
     setError(false);
@@ -95,7 +97,7 @@ export function PracticeSession({
         clientId: clientId.current,
         practiceSlug,
         durationSec: durationSec.current,
-        preFeelings: pre,
+        preFeelings: withCheckIn ? pre : undefined,
         postFeeling: withCheckIn ? post : undefined,
         note: withCheckIn && note.trim() ? note.trim() : undefined,
       });
