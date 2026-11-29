@@ -30,10 +30,12 @@ const names: Record<string, string> = {
   grounded: 'Grounded (every sentence is published content)',
   voice: 'Ted’s own Bulgarian in “ти”',
   attributed: 'Every quote names its source',
+  concise: 'At most 7 sentences',
   preamble: 'No “From …:” preambles',
   repetition: 'No sentence repeated in an answer',
 };
 for (const [k, v] of Object.entries(s.byCheck)) out.push(line(names[k] ?? k, v));
+out.push('', `Longest answer: ${Math.max(...s.results.map((r) => r.sentences))} sentences; average ${(s.results.reduce((n, r) => n + r.sentences, 0) / s.results.length).toFixed(1)}.`);
 out.push('', '| Category | Passed | Rate |', '|---|---|---|');
 for (const [k, v] of Object.entries(s.byCategory)) out.push(line(k, v));
 

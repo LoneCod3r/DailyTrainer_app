@@ -1,18 +1,22 @@
 // Ted's answers, composed from the knowledge base: published sentences quoted
 // word for word, arranged by what the question asks for, with the pages they
 // come from. The only words of Ted's own are the short connecting phrases in
-// PHRASES (lead-ins and headings), never a fact.
+// PHRASES (lead-ins, headings, lists of titles), never a fact about the body.
 //
 // How an answer reads:
-//   • the direct answer first — the instruction, the definition, the step —
-//     under the title of what it is about, with no "From X:" preamble;
-//   • then what follows from it, in the order a person would act on it;
-//   • links last.
+//   • at most seven sentences (MAX_SENTENCES): the direct answer first, then
+//     only what matters most for it, and a link to the full page for the rest;
+//   • safety first: a practice's safety note, the practitioner's guide's
+//     rules and the emergency note (112) are placed before anything else and
+//     are never left out to stay short — the budget is cut from the rest;
+//   • under the title of what it is about, with no "From X:" preamble; links
+//     last.
 // Two voices, kept apart: Ted's own words (PHRASES) speak to the visitor in
 // the informal "ти" (Bulgarian) and conversational English; the published
 // content is quoted exactly as approved — the handbook and the practice pages
-// in their own "Вие" — and every quote is marked with its source, so the
-// change of voice reads as a quotation, never as Ted rewriting the source.
+// in their own "Вие" — and every quote is marked with its source. Quotes are
+// whole sentences of the source; a shorter answer quotes fewer of them, never
+// a changed one.
 //
 // LLM-ready seam: everything here takes retrieved evidence (chunks, practices,
 // pages) and returns a structured DocAnswer. A different composer could take
@@ -21,9 +25,8 @@
 import { getAllPractices, getChildPractices, getHandbookSections, getPracticeBySlug, getPractitionerGuide, getTopLevelPractices } from '@/modules/kuko-way/service';
 import { handbookSectionHref, START_HERE_SECTION_IDS, WHAT_TO_EXPECT_HREF } from '@/modules/kuko-way/handbook';
 import { localize, type Practice } from '@/modules/kuko-way/types';
-import { startHereSummaries } from '@/modules/kuko-way/content/start-here-summaries';
 import { CHUNKS, LABELS, SITE_PAGES, VIDEO_TITLES, both, practiceHref, type Chunk, type SitePage } from './knowledge';
-import { detectLanguage, excerpt, sentences, termsOf, type Text } from './text';
+import { detectLanguage, sentences, termsOf, type Text } from './text';
 
 // ---------------------------------------------------------------------------
 // Answer shape
@@ -32,10 +35,10 @@ export type Link = { href: string; label: Text };
 
 // `quote`: the text is quoted from published content, verbatim; the value is
 // the source's name, shown with it ("Наръчник за начинаещи"). Without it the
-// text is Ted's own.
+// text is Ted's own. `safety`: never dropped to keep an answer short.
 export type Block =
-  | { kind: 'text'; title?: Text; text: Text; quote?: Text }
-  | { kind: 'list'; ordered: boolean; title?: Text; items: Text[]; quote?: Text }
+  | { kind: 'text'; title?: Text; text: Text; quote?: Text; safety?: boolean }
+  | { kind: 'list'; ordered: boolean; title?: Text; items: Text[]; quote?: Text; safety?: boolean }
   | { kind: 'note'; tone: 'safety' | 'info'; title?: Text; text: Text; quote?: Text };
 
 export type DocAnswer = {
@@ -60,14 +63,48 @@ export type DocAnswer = {
 };
 
 // ---------------------------------------------------------------------------
+// Length
+
+// No answer is longer than this many sentences, in either language.
+export const MAX_SENTENCES = 7;
+
+// Sentences in a text (the longer of its two languages). Headings, list
+// titles, link labels and source names are not sentences.
+export const sentenceCount = (t: Text): number => Math.max(sentences(t.bg).length, sentences(t.en).length);
+
+function blockSentences(b: Block): number {
+  if (b.kind === 'list') return b.items.reduce((n, i) => n + Math.max(1, sentenceCount(i)), 0);
+  return sentenceCount(b.text);
+}
+
+// The sentences of an answer: its lead and every paragraph, note and list item
+// (plus a FAQ answer shown before it, when given).
+export function answerSentences(doc: DocAnswer, faqAnswer?: Text | null): number {
+  return (faqAnswer ? sentenceCount(faqAnswer) : 0) + (doc.text.en || doc.text.bg ? sentenceCount(doc.text) : 0) + doc.blocks.reduce((n, b) => n + blockSentences(b), 0);
+}
+
+const isSafety = (b: Block) => (b.kind === 'note' ? b.tone === 'safety' : b.safety === true);
+
+// ---------------------------------------------------------------------------
 // Ted's own connecting words: Bulgarian in "ти", English conversational.
 
 const q = (bgText: string, enText: string): Text => ({ bg: bgText, en: enText });
+// A list of names in running text: "A, B и C" / "A, B and C".
+const names = (items: Text[]): Text => {
+  const list = (lang: 'bg' | 'en', and: string) => {
+    const xs = items.map((i) => i[lang]);
+    return xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`;
+  };
+  return q(list('bg', 'и'), list('en', 'and'));
+};
+const quoted = (items: Text[]): Text[] => items.map((t) => q(`„${t.bg}“`, `“${t.en}”`));
 
 export const PHRASES = {
   read: (title: Text) => q(`Прочети „${title.bg}“`, `Read “${title.en}”`),
   open: (title: Text) => q(`Отвори „${title.bg}“`, `Open “${title.en}”`),
   steps: (part?: Text) => q(part ? `Стъпки (${part.bg}):` : 'Стъпки:', part ? `Steps (${part.en}):` : 'Steps:'),
+  firstSteps: (part?: Text) => q(part ? `Първите стъпки (${part.bg}):` : 'Първите стъпки:', part ? `The first steps (${part.en}):` : 'The first steps:'),
+  moreSteps: (n: number) => q(`Още ${n} стъпки има на страницата на практиката.`, `${n} more steps are on the practice page.`),
   safetyGuide: q('Безопасност – по ръководството за практикуващи:', 'Safety – from the practitioner’s guide:'),
   handbookAdds: q('Наръчникът добавя:', 'The handbook adds:'),
   authority: q(
@@ -75,28 +112,28 @@ export const PHRASES = {
     'Where the handbook says otherwise, follow the practitioner’s guide – it’s the current guidance.',
   ),
   careNow: q('Веднага:', 'Right away:'),
-  careAfter: q('След това:', 'Afterwards:'),
   recommendLead: q('Тези практики работят точно с това:', 'These practices work with exactly this:'),
-  recommendNote: q('Ползите са описани според оригиналната практика.', 'The benefits are described as in the original practice.'),
-  practicesLead: (n: number) => q(`В сайта има ${n} практики:`, `There are ${n} practices on the site:`),
-  organChildren: (title: Text) => q(`В „${title.bg}“ влизат:`, `“${title.en}” includes:`),
-  videosLead: (n: number) => q(`В „Безплатни видеа“ има ${n} видеа от YouTube канала на KUKO WAY:`, `Free Videos has ${n} videos from the KUKO WAY YouTube channel:`),
-  inThisChapter: q('В тази глава:', 'In this chapter:'),
+  practicesSummary: (n: number, list: Text) => q(`В сайта има ${n} практики: ${list.bg}.`, `There are ${n} practices on the site: ${list.en}.`),
+  organIncludes: (title: Text, n: number, list: Text) => q(`„${title.bg}“ включва ${n} части: ${list.bg}.`, `“${title.en}” includes ${n} parts: ${list.en}.`),
+  videosSummary: (n: number, list: Text) =>
+    q(`В „Безплатни видеа“ има ${n} видеа от YouTube канала на KUKO WAY, например ${list.bg}.`, `Free Videos has ${n} videos from the KUKO WAY YouTube channel, for example ${list.en}.`),
+  chapterTopics: (list: Text) => q(`Темите в тази глава: ${list.bg}.`, `The topics in this chapter: ${list.en}.`),
+  moreItems: (n: number, title: Text) => q(`Всички ${n} са в „${title.bg}“.`, `All ${n} are in “${title.en}”.`),
   beginnerLead: (title: Text) =>
     q(
-      `Започни от „Започни тук“ – там е пътят за начинаещи. После направи първата практика, „${title.bg}“, а след нея продължи със следващите практики.`,
-      `Begin with Start Here – that’s the beginner’s path. Then do your first practice, “${title.en}”, and after it move on to the next practices.`,
+      `Започни от „Започни тук“, после направи първата практика – „${title.bg}“, и чак след това продължи със следващите практики.`,
+      `Begin with Start Here, then do your first practice – “${title.en}” – and only after that move on to the next practices.`,
     ),
-  beginnerNow: (n: number) => q(`1. Сега – мини през „Започни тук“ (${n} кратки стъпки):`, `1. Now – go through Start Here (${n} short steps):`),
-  beginnerThen: (title: Text) => q(`2. След това – първата практика, „${title.bg}“:`, `2. Then – your first practice, “${title.en}”:`),
-  beginnerLater: q('3. По-късно – следващите практики:', '3. Later – the next practices:'),
+  beginnerNow: (n: number) => q(`Сега: прочети „Започни тук“ – ${n} кратки стъпки с основите.`, `Now: read Start Here – ${n} short steps with the basics.`),
+  beginnerThen: (title: Text) => q(`После: направи първата си практика, „${title.bg}“.`, `Then: do your first practice, “${title.en}”.`),
+  beginnerLater: (list: Text) => q(`По-късно: продължи с първите три маневри – ${list.bg}.`, `Later: move on to the first three maneuvers – ${list.en}.`),
   beginnerKeepInMind: q('Докато практикуваш – по ръководството за практикуващи:', 'While you practise – from the practitioner’s guide:'),
-  beginnerHow: q('Как да правиш маневрите:', 'How to do the maneuvers:'),
   seatedPractices: q('Практики, чиито стъпки започват седнал:', 'Practices whose steps start seated:'),
   compareLead: q('Ето ги една до друга:', 'Here they are side by side:'),
   suggest: q('Имаш предвид някоя от тези?', 'Did you mean one of these?'),
   dynamic: q('Не виждам текущия списък оттук – страницата показва какво е публикувано в момента.', 'I can’t see the current list from here – the page shows what’s published right now.'),
   noMore: q('Нямам повече публикувана информация по тази тема.', 'I don’t have more published information on this topic.'),
+  clarifyLive: q('Какво имаш предвид с „на живо“ – среща на живо с екипа на KUKO WAY или нещо друго? Кажи ми малко повече.', 'What do you mean by “live” – a live session with the KUKO WAY team, or something else? Tell me a little more.'),
 };
 
 // ---------------------------------------------------------------------------
@@ -125,15 +162,21 @@ function sourceOf(c: Chunk): Text {
 // Helpers
 
 const join = (parts: Text[], sep = ' '): Text => ({ bg: parts.map((p) => p.bg).filter(Boolean).join(sep), en: parts.map((p) => p.en).filter(Boolean).join(sep) });
-const cut = (text: Text, max = 420): Text => ({ bg: excerpt(text.bg, max), en: excerpt(text.en, max) });
-// The first n sentences.
+// Whole sentences, the first n (the two languages have the same sentences, in
+// the same order).
 const firstSentences = (text: Text, n: number): Text => ({ bg: sentences(text.bg).slice(0, n).join(' '), en: sentences(text.en).slice(0, n).join(' ') });
+const lastSentence = (text: Text): Text => ({ bg: sentences(text.bg).slice(-1)[0] ?? '', en: sentences(text.en).slice(-1)[0] ?? '' });
 const item = (title: Text, text: Text): Text => q(`${title.bg} – ${text.bg}`, `${title.en} – ${text.en}`);
+const empty = q('', '');
 
 function addLink(links: Link[], link: Link) {
   if (!links.some((l) => l.href === link.href)) links.push(link);
 }
 
+// The answer, within MAX_SENTENCES. Every composer below is written to its
+// budget; this only guards it: if an answer still came out longer, whole
+// non-safety parts are left out from the end — never a safety note, and never
+// part of a sentence.
 function answer(
   main: { id: string; source: string; heading?: Text; text: Text; quote?: Text; link: Link; entity?: string },
   blocks: Block[] = [],
@@ -143,18 +186,24 @@ function answer(
   const links: Link[] = [];
   addLink(links, main.link);
   for (const l of extra) addLink(links, l);
-  return {
+  const doc: DocAnswer = {
     passageId: main.id,
     source: main.source,
     heading: main.heading,
     text: main.text,
     quote: main.quote,
     link: main.link,
-    blocks,
+    blocks: [...blocks],
     links,
     chunkIds: [main.id, ...chunkIds.filter((c) => c !== main.id)],
     entity: main.entity,
   };
+  while (answerSentences(doc) > MAX_SENTENCES) {
+    const at = doc.blocks.map((b, i) => (isSafety(b) ? -1 : i)).filter((i) => i >= 0).pop();
+    if (at === undefined) break;
+    doc.blocks.splice(at, 1);
+  }
+  return doc;
 }
 
 const discomfortLink: Link = { href: `${WHAT_TO_EXPECT_HREF}#discomfort`, label: LABELS.discomfortLink };
@@ -169,29 +218,19 @@ const guideWarning = () => CHUNKS.find((c) => c.kind === 'guide' && c.href.endsW
 const warningTitle = () => both(getPractitionerGuide().find((s) => s.warning)!.warning!.title);
 const guideCards = () => CHUNKS.filter((c) => c.kind === 'guide' && c.href.endsWith('#discomfort') && !/112/.test(c.text.bg));
 const careSection = () => getPractitionerGuide().find((s) => s.id === 'discomfort')!;
+const signals = () => guideItem('physical', 'Paying Attention to Your Body’s Signals');
 
-// The guide's care list in two steps: what to do right away (its first four
-// cards: rest, calm breathing, water, noticing) and afterwards (the rest).
-function careLists(except?: string): Block[] {
-  const cards = guideCards().filter((c) => c.id !== except);
-  const now = cards.filter((c) => guideCards().indexOf(c) < 4);
-  const after = cards.filter((c) => guideCards().indexOf(c) >= 4);
-  return [
-    ...(now.length ? [{ kind: 'list' as const, ordered: false, title: PHRASES.careNow, items: now.map((c) => item(c.title, c.text)), quote: SOURCES.guide }] : []),
-    ...(after.length ? [{ kind: 'list' as const, ordered: false, title: PHRASES.careAfter, items: after.map((c) => item(c.title, c.text)), quote: SOURCES.guide }] : []),
-  ];
+// What to do right away when something feels wrong — the guide's first four
+// care cards (rest, calm breathing, water, noticing), up to `max` of them.
+// The rest of the care list is on the page the answer links to.
+function careNow(max: number, except?: string): Extract<Block, { kind: 'list' }> | null {
+  const cards = guideCards()
+    .filter((c) => guideCards().indexOf(c) < 4 && c.id !== except)
+    .slice(0, max);
+  return cards.length ? { kind: 'list', ordered: false, title: PHRASES.careNow, items: cards.map((c) => item(c.title, c.text)), quote: SOURCES.guide, safety: true } : null;
 }
 const warningNote = (): Block => ({ kind: 'note', tone: 'safety', title: warningTitle(), text: guideWarning().text, quote: SOURCES.guide });
-
-// A handbook paragraph by chapter id, sub-section (English title or null for
-// the chapter's own paragraphs) and index.
-function handbookParagraph(sectionId: string, subEn: string | null, index: number): Text {
-  const section = getHandbookSections().find((s) => s.id === sectionId)!;
-  const paragraphs = subEn === null ? section.paragraphs : section.subsections?.find((s) => s.title.en === subEn)?.paragraphs;
-  const p = paragraphs?.[index];
-  if (!p) throw new Error(`handbook paragraph missing: ${sectionId} › ${subEn} › ${index}`);
-  return both(p);
-}
+const WARNING_SENTENCES = () => sentenceCount(guideWarning().text);
 
 // The sentence of a text that shares most terms with the question (first on
 // a tie), so a list item quotes what is relevant, not just the opening.
@@ -228,7 +267,6 @@ function newSentences(text: Text, shown: Text[], about: RegExp[] = []): Text {
   });
   const pick = (lang: 'bg' | 'en') => {
     const ss = sentences(text[lang]);
-    // The two languages have the same sentences, in the same order.
     return ss.length === keep.length ? ss.filter((_, i) => keep[i]).join(' ') : text[lang];
   };
   return { bg: pick('bg'), en: pick('en') };
@@ -240,11 +278,7 @@ function newSentences(text: Text, shown: Text[], about: RegExp[] = []): Text {
 // Same sentences, same order — only the opening ones are left out.
 function fromBest(text: Text, question: string, title?: Text): Text {
   if (!question) return text;
-  // Judged in the question's language (the other language has the same
-  // sentences in the same order), on loose stems ("бавни"/"бавно").
   const lang = detectLanguage(question, 'en');
-  // The section's own heading words ("After the Practice") don't tell its
-  // sentences apart.
   const heading = new Set(title ? [...termsOf(title.bg), ...termsOf(title.en)].map((t) => t.loose) : []);
   const qs = new Set(termsOf(question).map((t) => t.loose).filter((t) => !heading.has(t)));
   const score = (s: string) => new Set(termsOf(s).map((t) => t.loose).filter((t) => qs.has(t))).size;
@@ -253,17 +287,16 @@ function fromBest(text: Text, question: string, title?: Text): Text {
   ss.forEach((s, i) => {
     if (score(s) > score(ss[best])) best = i;
   });
-  // Only a later sentence that is clearly the answer, not one of the first two.
   const i = best >= 2 ? best : 0;
   const pick = (l: 'bg' | 'en') => sentences(text[l]).slice(i).join(' ') || text[l];
   return i === 0 || sentences(text.bg).length !== sentences(text.en).length ? text : { bg: pick('bg'), en: pick('en') };
 }
 
 // ---------------------------------------------------------------------------
-// One passage (with supporting passages from other places)
+// One passage (with one supporting passage from another place)
 
 // The main passage together with the rest of its sub-section (same chapter,
-// same heading), in order, so the answer is the section and not a fragment.
+// same heading), in order, so the answer can start at its best sentence.
 function section(main: Chunk): { text: Text; ids: string[] } {
   if (main.kind !== 'handbook' && main.kind !== 'overview') return { text: main.text, ids: [main.id] };
   const parts = CHUNKS.filter((c) => c.kind === main.kind && c.entity === main.entity && c.title.en === main.title.en);
@@ -274,126 +307,199 @@ export function passageAnswer(main: Chunk, supporting: Chunk[] = [], { whole = f
   const blocks: Block[] = [];
   const extra: Link[] = [];
   const grouped = whole ? section(main) : { text: main.text, ids: [main.id] };
-  // A care card from the guide is one line: the rest of the care list
-  // belongs with it.
+  // A practice's own safety note comes with any passage about it.
+  const note = main.kind !== 'practice-safety' && main.entity.startsWith('practice:') ? CHUNKS.find((x) => x.kind === 'practice-safety' && x.entity === main.entity) : undefined;
+  let budget = MAX_SENTENCES - (note ? sentenceCount(note.text) : 0);
+  // The answer: up to three sentences of the section, from where it answers.
+  // The answer starts at the sentence that answers the question or, failing
+  // that, includes the paragraph that was found (a window of whole sentences
+  // that reaches it), not only the section's opening.
+  const n = Math.min(3, budget);
+  const best = fromBest(grouped.text, question, main.title);
+  const at = grouped.ids.indexOf(main.id);
+  let lead = firstSentences(best, n);
+  if (best === grouped.text && at > 0) {
+    // Per language: sentence splitting can differ ("т. нар.").
+    const window = (l: 'bg' | 'en') => {
+      const before = grouped.ids.slice(0, at).reduce((k, id) => k + sentences(CHUNKS.find((c) => c.id === id)!.text[l]).length, 0);
+      const ss = sentences(grouped.text[l]);
+      const start = Math.max(0, Math.min(before, ss.length - n));
+      return ss.slice(start, start + n).join(' ');
+    };
+    lead = { bg: window('bg'), en: window('en') };
+  }
+  budget -= sentenceCount(lead);
+  // A care card from the guide is one line: the other right-away cards
+  // belong with it.
   if (main.kind === 'guide' && main.href.endsWith('#discomfort') && !/112/.test(main.text.bg)) {
-    blocks.push(...careLists(main.id));
-  }
-  for (const s of supporting) {
-    blocks.push({ kind: 'text', title: s.title, text: cut(s.text, 320), quote: sourceOf(s) });
-    extra.push({ href: s.href, label: PHRASES.read(s.title) });
-  }
-  // A practice's own safety note never gets lost.
-  for (const c of [main, ...supporting]) {
-    const note = c.kind !== 'practice-safety' && c.entity.startsWith('practice:') ? CHUNKS.find((x) => x.kind === 'practice-safety' && x.entity === c.entity) : undefined;
-    if (note && !blocks.some((b) => b.kind === 'note' && b.text.en === note.text.en)) {
-      blocks.push({ kind: 'note', tone: 'safety', title: LABELS.important, text: note.text, quote: sourceOf(note) });
+    const care = careNow(Math.min(3, budget), main.id);
+    if (care) {
+      blocks.push(care);
+      budget -= blockSentences(care);
     }
   }
+  // One supporting passage that adds a part of the answer, in two sentences.
+  for (const s of supporting.slice(0, 1)) {
+    if (budget < 1) break;
+    const text = firstSentences(s.text, Math.min(2, budget));
+    blocks.push({ kind: 'text', title: s.title, text, quote: sourceOf(s) });
+    budget -= sentenceCount(text);
+    extra.push({ href: s.href, label: PHRASES.read(s.title) });
+  }
+  if (note) blocks.push({ kind: 'note', tone: 'safety', title: LABELS.important, text: note.text, quote: sourceOf(note) });
   if ([main, ...supporting].some((c) => c.safety)) addLink(extra, discomfortLink);
   return answer(
-    { id: main.id, source: main.source, heading: main.title, text: cut(fromBest(grouped.text, question, main.title), whole ? 700 : 420), quote: sourceOf(main), link: { href: main.href, label: PHRASES.read(main.title) }, entity: main.entity },
+    { id: main.id, source: main.source, heading: main.title, text: lead, quote: sourceOf(main), link: { href: main.href, label: PHRASES.read(main.title) }, entity: main.entity },
     blocks,
     extra,
-    [...grouped.ids, ...supporting.map((s) => s.id)],
+    [...grouped.ids, ...supporting.slice(0, 1).map((s) => s.id)],
   );
 }
 
 // ---------------------------------------------------------------------------
-// A handbook chapter: its own text, or what each of its sections says. "What
-// to Expect" leads with the practitioner's guide, as its page does.
+// A handbook chapter: its own opening, or the topics it covers with the first
+// sentence of each. "What to Expect" answers with the practitioner's guide.
 
 export function chapterAnswer(sectionId: string): DocAnswer {
+  if (sectionId === 'what-to-expect') return expectAnswer();
   const s = getHandbookSections().find((x) => x.id === sectionId)!;
   const title = both(s.title);
   const href = handbookSectionHref(s);
   const blocks: Block[] = [];
-  const ids: string[] = [];
-  let lead: Text = q('', '');
-  let heading = title;
-  if (sectionId === 'what-to-expect') {
-    const intro = getPractitionerGuide().find((g) => g.id === 'introduction')!;
-    heading = both(intro.title);
-    lead = join((intro.paragraphs ?? []).slice(1, 3).map(both));
-  } else if (s.paragraphs?.length && !s.paragraphs.every((p) => p.list)) {
-    lead = cut(join(s.paragraphs.map(both)), 700);
-  } else if (s.paragraphs?.length) {
-    blocks.push({ kind: 'list', ordered: false, items: s.paragraphs.map((p) => both(p)), quote: SOURCES.handbook });
+  let lead: Text = empty;
+  let leadQuote: Text | undefined;
+  const own = s.paragraphs ?? [];
+  if (own.length && !own.every((p) => p.list)) {
+    // Prose: its first three sentences.
+    lead = firstSentences(join(own.map(both)), 3);
+    leadQuote = SOURCES.handbook;
+  } else if (own.length) {
+    // A list (beliefs, tips): up to six items, a sentence each, and where the rest are.
+    const items = own.slice(0, 6).map((p) => firstSentences(both(p), 1));
+    blocks.push({ kind: 'list', ordered: own[0].list === 'ordered', items, quote: SOURCES.handbook });
+    if (own.length > 6) blocks.push({ kind: 'text', text: PHRASES.moreItems(own.length, title) });
   }
   if (s.subsections?.length) {
-    blocks.push({
-      kind: 'list',
-      ordered: false,
-      title: PHRASES.inThisChapter,
-      items: s.subsections.map((sub) => item(both(sub.title), firstSentences(both(sub.paragraphs[0]), 1))),
-      quote: SOURCES.handbook,
-    });
+    const subs = s.subsections;
+    if (!lead.en) lead = PHRASES.chapterTopics(names(subs.map((x) => both(x.title))));
+    const room = MAX_SENTENCES - sentenceCount(lead) - blocks.reduce((n, b) => n + blockSentences(b), 0);
+    const items = subs.slice(0, Math.min(3, room)).map((sub) => item(both(sub.title), firstSentences(both(sub.paragraphs[0]), 1)));
+    if (items.length) blocks.push({ kind: 'list', ordered: false, items, quote: SOURCES.handbook });
   }
-  if (sectionId === 'what-to-expect') {
-    const signals = guideItem('physical', 'Paying Attention to Your Body’s Signals');
-    blocks.push({ kind: 'note', tone: 'safety', title: PHRASES.safetyGuide, text: signals.text, quote: SOURCES.guide });
-    blocks.push({ kind: 'note', tone: 'info', text: PHRASES.authority });
-    ids.push(signals.chunk.id);
-  }
-  const leadQuote = sectionId === 'what-to-expect' ? SOURCES.guide : SOURCES.handbook;
-  const links: Link[] = sectionId === 'what-to-expect' ? [discomfortLink] : [];
-  return answer({ id: `chapter:${sectionId}`, source: `content/start-here.ts › ${sectionId}`, heading, text: lead, quote: lead.en ? leadQuote : undefined, link: { href, label: PHRASES.read(title) }, entity: `chapter:${sectionId}` }, blocks, links, ids);
+  return answer({ id: `chapter:${sectionId}`, source: `content/start-here.ts › ${sectionId}`, heading: title, text: lead, quote: leadQuote, link: { href, label: PHRASES.read(title) }, entity: `chapter:${sectionId}` }, blocks);
+}
+
+// What to expect: the practitioner's guide's own answer — changes you may
+// notice and individual responses — with its rule for when to stop.
+export function expectAnswer(): DocAnswer {
+  const guide = getPractitionerGuide();
+  const intro = guide.find((g) => g.id === 'introduction')!;
+  const responses = guideItem('physical', 'Individual Body Responses');
+  const rule = signals();
+  const handbook = getHandbookSections().find((x) => x.id === 'what-to-expect')!;
+  return answer(
+    {
+      id: 'expect',
+      source: 'content/practitioner-guide.ts › introduction, physical',
+      heading: both(intro.title),
+      text: both(intro.paragraphs![1]),
+      quote: SOURCES.guide,
+      link: { href: `${WHAT_TO_EXPECT_HREF}#introduction`, label: PHRASES.read(both(intro.title)) },
+      entity: 'chapter:what-to-expect',
+    },
+    [
+      { kind: 'text', title: responses.title, text: responses.text, quote: SOURCES.guide },
+      { kind: 'note', tone: 'safety', title: PHRASES.safetyGuide, text: rule.text, quote: SOURCES.guide },
+    ],
+    [discomfortLink, { href: handbookSectionHref(handbook), label: PHRASES.read(both(handbook.title)) }],
+    [responses.chunk.id, rule.chunk.id],
+  );
 }
 
 // ---------------------------------------------------------------------------
 // A practice: what it is (overview), how to do it, what it's good for, or
-// whether it's safe — always with its own safety note.
+// whether it's safe. Its safety note — and its parent's, for the parts of
+// Organ Reset — always comes with it; the guide's rule comes with how-to and
+// safety answers. The rest fills what is left of the seven sentences. A
+// follow-up ("And the benefits?") answers only that, without the intro again.
 
 export type PracticeFocus = 'overview' | 'howto' | 'benefits' | 'safety';
 
-export function practiceAnswer(practice: Practice, focus: PracticeFocus): DocAnswer {
+export function practiceAnswer(practice: Practice, focus: PracticeFocus, { followUp = false }: { followUp?: boolean } = {}): DocAnswer {
   const title = both(practice.title);
   const intro = (practice.intro ?? []).map(both);
-  const blocks: Block[] = [];
-  const ids: string[] = [];
   const children = getChildPractices(practice);
+  const parent = practice.parentId ? getAllPractices().find((p) => p.id === practice.parentId) : undefined;
   const src = SOURCES.practice(title);
-  // How-to: one or two sentences of context, then the steps.
-  const lead = intro.length ? (focus === 'howto' ? firstSentences(intro[0], 2) : cut(intro[0], 420)) : q('', '');
+  const ids: string[] = [];
 
-  if (focus === 'overview' && intro.length > 1) blocks.push({ kind: 'text', text: cut(intro[1], 360), quote: src });
-  if (focus !== 'howto' && practice.benefits?.length) {
-    blocks.push({ kind: 'list', ordered: false, title: LABELS.benefits, items: practice.benefits.map(both), quote: src });
-    ids.push(`practice:${practice.slug}:benefits`);
-  }
-  if (focus === 'howto') {
-    (practice.instructions ?? []).forEach((group, g) => {
-      blocks.push({ kind: 'list', ordered: true, title: PHRASES.steps(group.label ? both(group.label) : undefined), items: group.steps.map(both), quote: src });
-      ids.push(`practice:${practice.slug}:steps:${g}`);
-    });
-  }
-  if (children.length) {
-    blocks.push({
-      kind: 'list',
-      ordered: false,
-      title: PHRASES.organChildren(title),
-      items: children.map((c) => (c.intro?.[0] ? item(both(c.title), firstSentences(both(c.intro[0]), 1)) : both(c.title))),
-      quote: SOURCES.practices,
-    });
-  }
+  // Safety first.
+  const safety: Block[] = [];
   if (practice.safetyNote) {
-    blocks.push({ kind: 'note', tone: 'safety', title: LABELS.important, text: both(practice.safetyNote), quote: src });
+    safety.push({ kind: 'note', tone: 'safety', title: LABELS.important, text: both(practice.safetyNote), quote: src });
     ids.push(`practice:${practice.slug}:safety`);
   }
-  // A practice's parent safety note applies to its parts (Organ Reset).
-  const parent = practice.parentId ? getAllPractices().find((p) => p.id === practice.parentId) : undefined;
-  if (parent?.safetyNote) blocks.push({ kind: 'note', tone: 'safety', title: q(`${LABELS.important.bg} – „${both(parent.title).bg}“`, `${LABELS.important.en} – “${both(parent.title).en}”`), text: both(parent.safetyNote), quote: SOURCES.practice(both(parent.title)) });
-  if (focus === 'safety' || focus === 'howto') {
-    const signals = guideItem('physical', 'Paying Attention to Your Body’s Signals');
-    blocks.push({ kind: 'note', tone: 'safety', title: PHRASES.safetyGuide, text: signals.text, quote: SOURCES.guide });
-    ids.push(signals.chunk.id);
+  if (parent?.safetyNote) {
+    safety.push({ kind: 'note', tone: 'safety', title: q(`${LABELS.important.bg} – „${both(parent.title).bg}“`, `${LABELS.important.en} – “${both(parent.title).en}”`), text: both(parent.safetyNote), quote: SOURCES.practice(both(parent.title)) });
+  }
+  const steps = practice.instructions ?? [];
+  if (focus === 'safety' || (focus === 'howto' && steps.length)) {
+    // With two practice notes already, the guide's stop rule alone (its first
+    // sentence) keeps room for the steps; the notes carry the medical advice.
+    const ruleText = safety.length >= 2 && focus === 'howto' ? firstSentences(signals().text, 1) : signals().text;
+    safety.push({ kind: 'note', tone: 'safety', title: PHRASES.safetyGuide, text: ruleText, quote: SOURCES.guide });
+    ids.push(signals().chunk.id);
+  }
+  let budget = MAX_SENTENCES - safety.reduce((n, b) => n + blockSentences(b), 0);
+  const blocks: Block[] = [];
+  let lead: Text = empty;
+
+  if (focus === 'howto' && steps.length) {
+    // One sentence of context, then the first steps and how many more there are.
+    if (!followUp && intro.length && budget >= 4) {
+      lead = firstSentences(intro[0], 1);
+      budget -= 1;
+    }
+    const all = steps.flatMap((g) => g.steps);
+    const show = Math.max(1, Math.min(all.length, all.length <= budget ? budget : budget - 1));
+    const group = steps[0];
+    const firstGroup = group.steps.slice(0, show);
+    blocks.push({ kind: 'list', ordered: true, title: show < all.length ? PHRASES.firstSteps(group.label ? both(group.label) : undefined) : PHRASES.steps(group.label ? both(group.label) : undefined), items: firstGroup.map(both), quote: src });
+    ids.push(`practice:${practice.slug}:steps:0`);
+    budget -= firstGroup.length;
+    if (firstGroup.length < all.length && budget >= 1) blocks.push({ kind: 'text', text: PHRASES.moreSteps(all.length - firstGroup.length) });
+  } else {
+    if (!followUp && intro.length && focus !== 'safety') {
+      lead = firstSentences(intro[0], Math.min(focus === 'benefits' ? 1 : 2, budget));
+      budget -= sentenceCount(lead);
+    } else if (!followUp && intro.length && focus === 'safety' && budget >= 1) {
+      lead = firstSentences(intro[0], 1);
+      budget -= 1;
+    }
+    if (children.length && budget >= 1) {
+      blocks.push({ kind: 'text', text: PHRASES.organIncludes(title, children.length, names(children.map((c) => both(c.title)))) });
+      budget -= 1;
+    }
+    if (focus !== 'safety' && practice.benefits?.length && budget >= 1) {
+      const items = practice.benefits.slice(0, Math.min(3, budget)).map(both);
+      blocks.push({ kind: 'list', ordered: false, title: LABELS.benefits, items, quote: src });
+      ids.push(`practice:${practice.slug}:benefits`);
+      budget -= items.length;
+    } else if (focus === 'overview' && steps.length && budget >= 2) {
+      // No benefits listed (the body scans): what it consists of — its first steps.
+      const all = steps.flatMap((g) => g.steps);
+      const show = Math.min(3, steps[0].steps.length, all.length <= budget ? budget : budget - 1);
+      blocks.push({ kind: 'list', ordered: true, title: show < all.length ? PHRASES.firstSteps() : PHRASES.steps(), items: steps[0].steps.slice(0, show).map(both), quote: src });
+      ids.push(`practice:${practice.slug}:steps:0`);
+      if (show < all.length && budget - show >= 1) blocks.push({ kind: 'text', text: PHRASES.moreSteps(all.length - show) });
+    }
   }
   const extra: Link[] = children.map((c) => ({ href: practiceHref(c), label: PHRASES.open(both(c.title)) }));
   if (parent) extra.push({ href: practiceHref(parent), label: PHRASES.open(both(parent.title)) });
   extra.push(discomfortLink);
   return answer(
     {
-      id: `practice:${practice.slug}:${intro.length ? 'intro:0' : 'title'}`,
+      id: `practice:${practice.slug}:${focus}`,
       source: `content/practices.ts › ${practice.id}`,
       heading: title,
       text: lead,
@@ -401,26 +507,27 @@ export function practiceAnswer(practice: Practice, focus: PracticeFocus): DocAns
       link: { href: practiceHref(practice), label: PHRASES.read(title) },
       entity: `practice:${practice.id}`,
     },
-    blocks,
+    [...blocks, ...safety],
     extra,
     ids,
   );
 }
 
 // ---------------------------------------------------------------------------
-// Recommendations: practices whose own description matches the question
+// Recommendations: up to three practices whose own description matches the
+// question, a sentence each, with the site's disclaimer.
 
 export function recommendAnswer(matches: { practice: Practice; text: Text }[]): DocAnswer {
-  const first = matches[0].practice;
+  const top = matches.slice(0, 3);
+  const first = top[0].practice;
   return answer(
     { id: `practice:${first.slug}:recommend`, source: 'content/practices.ts', text: PHRASES.recommendLead, link: { href: practiceHref(first), label: PHRASES.open(both(first.title)) } },
     [
-      { kind: 'list', ordered: false, items: matches.map((m) => item(both(m.practice.title), m.text)), quote: SOURCES.practices },
-      { kind: 'text', text: PHRASES.recommendNote },
+      { kind: 'list', ordered: false, items: top.map((m) => item(both(m.practice.title), m.text)), quote: SOURCES.practices },
       { kind: 'note', tone: 'info', text: LABELS.disclaimerNote, quote: SOURCES.page(SITE_PAGES.find((p) => p.id === 'practice')!.title) },
     ],
-    [...matches.slice(1).map((m) => ({ href: practiceHref(m.practice), label: PHRASES.open(both(m.practice.title)) })), discomfortLink],
-    matches.map((m) => `practice:${m.practice.slug}`),
+    [...top.slice(1).map((m) => ({ href: practiceHref(m.practice), label: PHRASES.open(both(m.practice.title)) })), discomfortLink],
+    top.map((m) => `practice:${m.practice.slug}`),
   );
 }
 
@@ -429,156 +536,139 @@ export function recommendSentence(text: Text, question: string): Text {
 }
 
 // ---------------------------------------------------------------------------
-// Lists
+// Lists: one sentence naming them, and the page with all of them.
 
 export function practicesListAnswer(): DocAnswer {
-  const items = getTopLevelPractices().map((p) => {
-    const kids = getChildPractices(p);
-    const title = both(p.title);
-    if (!kids.length) return title;
-    return q(`${title.bg} (${kids.map((k) => both(k.title).bg).join(', ')})`, `${title.en} (${kids.map((k) => both(k.title).en).join(', ')})`);
-  });
+  const top = getTopLevelPractices();
+  const library = SITE_PAGES.find((p) => p.id === 'library')!;
   return answer(
     {
       id: 'list:practices',
       source: 'content/practices.ts',
-      text: PHRASES.practicesLead(getAllPractices().filter((p) => p.instructions?.length).length),
-      link: { href: '/practices/library', label: PHRASES.open(SITE_PAGES.find((p) => p.id === 'library')!.title) },
+      text: PHRASES.practicesSummary(getAllPractices().filter((p) => p.instructions?.length).length, names(top.map((p) => both(p.title)))),
+      link: { href: library.href, label: PHRASES.open(library.title) },
     },
-    [{ kind: 'list', ordered: false, items, quote: SOURCES.page(SITE_PAGES.find((p) => p.id === 'library')!.title) }],
+    [],
     [{ href: '/practices/feel-better-now', label: PHRASES.open(SITE_PAGES.find((p) => p.id === 'feel-better-now')!.title) }],
   );
 }
 
 export function videosAnswer(): DocAnswer {
   const page = SITE_PAGES.find((p) => p.id === 'free-videos')!;
-  return answer(
-    { id: 'list:videos', source: 'content/free-videos.ts', text: PHRASES.videosLead(VIDEO_TITLES.length), link: { href: page.href, label: PHRASES.open(page.title) } },
-    [{ kind: 'list', ordered: false, items: VIDEO_TITLES, quote: SOURCES.page(page.title) }],
-  );
+  return answer({
+    id: 'list:videos',
+    source: 'content/free-videos.ts',
+    text: PHRASES.videosSummary(VIDEO_TITLES.length, names(quoted(VIDEO_TITLES.slice(0, 2)))),
+    link: { href: page.href, label: PHRASES.open(page.title) },
+  });
 }
 
 // ---------------------------------------------------------------------------
-// The beginner's path — the mandatory acceptance question. The site's own
-// sequence, in order: 1. now: Start Here, its six steps (each with the
-// site's summary); 2. then: the first practice, Body Scan #1 (its baseline,
-// its steps, and the guide's rule for while you practise); 3. later: the next
-// practices (the handbook's first three maneuvers and how to do them). Ted
-// says what to do when; everything else is quoted, with its source.
+// The beginner's path — the mandatory acceptance question, in seven
+// sentences: the sequence in one sentence; what to do now, then and later;
+// and the practitioner's guide's rule for while you practise. Each step's
+// page is linked for the full content.
 
 export function beginnerAnswer(): DocAnswer {
   const scan = getPracticeBySlug('body-scan-1')!;
   const scanTitle = both(scan.title);
-  const sections = getHandbookSections();
-  const chapters = START_HERE_SECTION_IDS.map((id) => sections.find((s) => s.id === id)!);
   const limits = guideItem('physical', 'Respecting Your Own Limits');
-  const signals = guideItem('physical', 'Paying Attention to Your Body’s Signals');
-  const evolution = sections.find((s) => s.id === 'evolution-of-training')!;
+  const rule = signals();
+  const evolution = getHandbookSections().find((s) => s.id === 'evolution-of-training')!;
   const firstThree = ['plazgane-po-nebtseto', 'palno-usukvane', 'antigravitatsiya'].map((slug) => getPracticeBySlug(slug)!);
-  const nextStep = handbookParagraph('evolution-of-training', null, 1);
   const startHere = SITE_PAGES.find((p) => p.id === 'start-here')!;
-  const blocks: Block[] = [
-    // 1. Now: Start Here, step by step, in the site's own summaries.
-    {
-      kind: 'list',
-      ordered: true,
-      title: PHRASES.beginnerNow(chapters.length),
-      items: chapters.map((c) => item(both(c.title), both(startHereSummaries[c.id as (typeof START_HERE_SECTION_IDS)[number]]))),
-      quote: SOURCES.startHere,
-    },
-    // 2. Then: Body Scan #1 — its baseline and intention (the first paragraph
-    // and the first two sentences of the second), and its steps.
-    { kind: 'text', title: PHRASES.beginnerThen(scanTitle), text: join([both(scan.intro![0]), firstSentences(both(scan.intro![1]), 2)]), quote: SOURCES.practice(scanTitle) },
-    { kind: 'list', ordered: true, title: PHRASES.steps(), items: scan.instructions![0].steps.map(both), quote: SOURCES.practice(scanTitle) },
-    // "Practise without pushing through pain or forcing the movement." and
-    // the stop rule.
-    {
-      kind: 'note',
-      tone: 'safety',
-      title: PHRASES.beginnerKeepInMind,
-      text: join([q(sentences(limits.text.bg).slice(-1)[0], sentences(limits.text.en).slice(-1)[0]), signals.text]),
-      quote: SOURCES.guide,
-    },
-    // 3. Later: "The first three — Palate Swipe, Totally Twisted, and
-    // Antigravity — form an approximately 15-minute reset for tension." and
-    // its purpose; how to do the maneuvers.
-    { kind: 'text', title: PHRASES.beginnerLater, text: q(sentences(nextStep.bg).slice(1, 3).join(' '), sentences(nextStep.en).slice(1, 3).join(' ')), quote: SOURCES.handbook },
-    {
-      kind: 'list',
-      ordered: false,
-      title: PHRASES.beginnerHow,
-      items: [
-        handbookParagraph('fascia-fundamentals', 'Move Slowly', 1),
-        firstSentences(handbookParagraph('fascia-fundamentals', 'Walking', 0), 1),
-        firstSentences(handbookParagraph('fascia-fundamentals', 'Observation', 0), 1),
-      ],
-      quote: SOURCES.handbook,
-    },
-  ];
   return answer(
     {
       id: 'beginner',
-      source: 'content/start-here.ts + content/start-here-summaries.ts + content/practices.ts + content/practitioner-guide.ts',
+      source: 'content/start-here.ts + content/practices.ts + content/practitioner-guide.ts',
       text: PHRASES.beginnerLead(scanTitle),
       link: { href: startHere.href, label: PHRASES.open(startHere.title) },
     },
-    blocks,
+    [
+      {
+        kind: 'list',
+        ordered: true,
+        items: [PHRASES.beginnerNow(START_HERE_SECTION_IDS.length), PHRASES.beginnerThen(scanTitle), PHRASES.beginnerLater(names(quoted(firstThree.map((p) => both(p.title)))))],
+      },
+      // "Practise without pushing through pain or forcing the movement." and
+      // the stop rule.
+      { kind: 'note', tone: 'safety', title: PHRASES.beginnerKeepInMind, text: join([lastSentence(limits.text), rule.text]), quote: SOURCES.guide },
+    ],
     [
       { href: practiceHref(scan), label: PHRASES.open(scanTitle) },
       ...firstThree.map((p) => ({ href: practiceHref(p), label: PHRASES.open(both(p.title)) })),
       { href: `${WHAT_TO_EXPECT_HREF}#physical`, label: PHRASES.read(both(getPractitionerGuide().find((s) => s.id === 'physical')!.title)) },
       { href: handbookSectionHref(evolution), label: PHRASES.read(both(evolution.title)) },
     ],
-    [limits.chunk.id, signals.chunk.id],
+    [limits.chunk.id, rule.chunk.id],
   );
 }
 
 // ---------------------------------------------------------------------------
 // Safety and what to expect: the guide's instruction is the answer (current
-// guidance), then the care steps — right away, afterwards — then only what
-// the handbook adds that hasn't been said, and the emergency note.
+// guidance), with the emergency note (112) where it applies — both always.
+// What is left of the seven sentences goes, in order, to the guide's other
+// relevant points, what to do right away, and only then to what the handbook
+// adds that hasn't been said (with the note that the guide applies).
 
 export function safetyAnswer(options: { guide: Chunk[]; handbook: Chunk[]; cards: boolean; emergency: boolean; about?: RegExp[] }): DocAnswer {
-  const blocks: Block[] = [];
-  const ids: string[] = [];
   const warning = guideWarning();
   const [main, ...moreGuide] = options.guide;
+  const blocks: Block[] = [];
+  const ids: string[] = [];
   const shown: Text[] = [];
+  const extra: Link[] = [discomfortLink];
+  // The emergency note: first when the question is about an emergency, last
+  // when the guide's answer or the care steps call for it.
+  const leadIsWarning = main?.id === warning.id;
+  const trailingWarning = !leadIsWarning && !options.emergency && (options.cards || main?.safety === true);
+  let budget = MAX_SENTENCES - (main ? sentenceCount(main.text) : 0) - (leadIsWarning || options.emergency || trailingWarning ? WARNING_SENTENCES() : 0);
   if (main) shown.push(main.text);
-  if (options.emergency && main && main.id !== warning.id) {
+  if (options.emergency && !leadIsWarning) {
     blocks.push(warningNote());
     shown.push(warning.text);
     ids.push(warning.id);
   }
   for (const g of moreGuide) {
-    blocks.push({ kind: 'text', title: g.title, text: g.text, quote: SOURCES.guide });
+    if (sentenceCount(g.text) > budget) continue;
+    blocks.push({ kind: 'text', title: g.title, text: g.text, quote: SOURCES.guide, safety: true });
     shown.push(g.text);
     ids.push(g.id);
+    extra.push({ href: g.href, label: PHRASES.read(g.title) });
+    budget -= sentenceCount(g.text);
   }
-  if (options.cards) {
-    blocks.push(...careLists(main?.id));
-    shown.push(...guideCards().map((c) => c.text));
-    ids.push(...guideCards().map((c) => c.id));
+  if (options.cards && budget >= 1) {
+    const care = careNow(Math.min(4, budget), main?.id);
+    if (care) {
+      blocks.push(care);
+      shown.push(...care.items);
+      budget -= blockSentences(care);
+    }
   }
-  const handbook = options.handbook.map((h) => ({ chunk: h, text: newSentences(h.text, shown, options.about) })).filter((h) => h.text.en.trim());
-  for (const h of handbook) {
-    blocks.push({ kind: 'text', title: PHRASES.handbookAdds, text: h.text, quote: sourceOf(h.chunk) });
-    ids.push(h.chunk.id);
+  // The handbook, only if it adds something and there is room for it and the
+  // note that the guide applies.
+  if (budget >= 2) {
+    for (const h of options.handbook) {
+      const added = firstSentences(newSentences(h.text, shown, options.about), budget - 1);
+      if (!added.en.trim()) continue;
+      blocks.push({ kind: 'text', title: PHRASES.handbookAdds, text: added, quote: sourceOf(h) });
+      blocks.push({ kind: 'note', tone: 'info', text: PHRASES.authority });
+      extra.push({ href: h.href, label: PHRASES.read(h.title) });
+      ids.push(h.id);
+      break;
+    }
   }
-  if (handbook.length) blocks.push({ kind: 'note', tone: 'info', text: PHRASES.authority });
-  if (!options.emergency && (!main || main.id !== warning.id) && (options.cards || main?.safety)) {
+  if (trailingWarning) {
     blocks.push(warningNote());
     ids.push(warning.id);
   }
-  const extra: Link[] = [discomfortLink, ...handbook.map((h) => ({ href: h.chunk.href, label: PHRASES.read(h.chunk.title) }))];
-  for (const g of moreGuide) extra.push({ href: g.href, label: PHRASES.read(g.title) });
-  // "What should I do if I feel discomfort?": the care list is the answer,
-  // under the guide's own heading.
+  // "What should I do if I feel discomfort?": what to do right away is the
+  // answer, under the guide's own heading.
   if (!main) {
     const care = careSection();
     const first = guideCards()[0];
     return answer(
-      { id: first.id, source: first.source, heading: both(care.title), text: q('', ''), link: { href: discomfortLink.href, label: PHRASES.read(both(care.title)) }, entity: first.entity },
+      { id: first.id, source: first.source, heading: both(care.title), text: empty, link: { href: discomfortLink.href, label: PHRASES.read(both(care.title)) }, entity: first.entity },
       blocks,
       extra,
       ids,
@@ -594,20 +684,11 @@ export const GUIDE = { item: guideItem, warning: guideWarning, cards: guideCards
 
 export function seatedAnswer(): DocAnswer {
   const accessibility = CHUNKS.find((c) => c.kind === 'handbook' && c.title.en === 'Accessibility Adaptations' && /seated/.test(c.text.en))!;
-  const next = CHUNKS.find((c) => c.kind === 'handbook' && c.title.en === 'Accessibility Adaptations' && c.id !== accessibility.id);
   const gentler = guideItem('discomfort', 'Gentler Practice');
   const seatedStart = getAllPractices().filter((p) => p.instructions?.[0]?.steps[0] && /^Sit\b/.test(localize(p.instructions[0].steps[0], 'en').value));
-  const blocks: Block[] = [];
-  if (next) blocks.push({ kind: 'text', text: next.text, quote: SOURCES.handbook });
-  blocks.push({ kind: 'text', title: gentler.title, text: gentler.text, quote: SOURCES.guide });
+  const blocks: Block[] = [{ kind: 'text', title: gentler.title, text: gentler.text, quote: SOURCES.guide }];
   if (seatedStart.length) {
-    blocks.push({
-      kind: 'list',
-      ordered: false,
-      title: PHRASES.seatedPractices,
-      items: seatedStart.map((p) => item(both(p.title), both(p.instructions![0].steps[0]))),
-      quote: SOURCES.practices,
-    });
+    blocks.push({ kind: 'list', ordered: false, title: PHRASES.seatedPractices, items: seatedStart.slice(0, 3).map((p) => item(both(p.title), both(p.instructions![0].steps[0]))), quote: SOURCES.practices });
   }
   return answer(
     { id: accessibility.id, source: accessibility.source, heading: accessibility.title, text: accessibility.text, quote: SOURCES.handbook, link: { href: accessibility.href, label: PHRASES.read(accessibility.title) } },
@@ -617,18 +698,18 @@ export function seatedAnswer(): DocAnswer {
       ...seatedStart.map((p) => ({ href: practiceHref(p), label: PHRASES.open(both(p.title)) })),
       { href: '/practices/restart-na-organite', label: PHRASES.open(both(getPracticeBySlug('restart-na-organite')!.title)) },
     ],
-    [next?.id ?? '', gentler.chunk.id].filter(Boolean),
+    [gentler.chunk.id],
   );
 }
 
 // ---------------------------------------------------------------------------
-// A site page
+// A site page: what it says it is for (up to three of its own lines).
 
 export function pageAnswer(page: SitePage): DocAnswer {
   const [first, ...rest] = page.facts;
-  const blocks: Block[] = rest.map((f) => ({ kind: 'text', text: f, quote: SOURCES.page(page.title) }));
-  if (page.id === 'feel-better-now') blocks.push({ kind: 'list', ordered: false, items: getTopLevelPractices().map((p) => both(p.title)), quote: SOURCES.page(page.title) });
-  if (page.id === 'free-videos') blocks.push({ kind: 'list', ordered: false, items: VIDEO_TITLES, quote: SOURCES.page(page.title) });
+  const blocks: Block[] = rest.slice(0, 2).map((f) => ({ kind: 'text', text: f, quote: SOURCES.page(page.title) }));
+  if (page.id === 'feel-better-now') blocks.push({ kind: 'text', text: PHRASES.practicesSummary(getTopLevelPractices().length, names(getTopLevelPractices().map((p) => both(p.title)))) });
+  if (page.id === 'free-videos') blocks.push({ kind: 'text', text: PHRASES.videosSummary(VIDEO_TITLES.length, names(quoted(VIDEO_TITLES.slice(0, 2)))) });
   if (page.dynamic) blocks.push({ kind: 'note', tone: 'info', text: PHRASES.dynamic });
   return answer(
     { id: `page:${page.id}:0`, source: `lib/i18n/dictionaries › ${page.id}`, heading: page.title, text: first, quote: SOURCES.page(page.title), link: { href: page.href, label: PHRASES.open(page.title) }, entity: `page:${page.id}` },
@@ -637,14 +718,15 @@ export function pageAnswer(page: SitePage): DocAnswer {
 }
 
 // ---------------------------------------------------------------------------
-// Comparison of two practices or pages
+// Comparison: each one in two sentences, side by side.
 
 export function compareAnswer(items: { title: Text; text: Text; href: string; entity: string }[]): DocAnswer {
-  const [a] = items;
+  const shown = items.slice(0, 3);
+  const [a] = shown;
   return answer(
-    { id: `compare:${items.map((i) => i.entity).join('+')}`, source: 'compare', text: PHRASES.compareLead, link: { href: a.href, label: PHRASES.open(a.title) } },
-    items.map((i) => ({ kind: 'text' as const, title: i.title, text: i.text, quote: SOURCES.page(i.title) })),
-    items.slice(1).map((i) => ({ href: i.href, label: PHRASES.open(i.title) })),
+    { id: `compare:${shown.map((i) => i.entity).join('+')}`, source: 'compare', text: PHRASES.compareLead, link: { href: a.href, label: PHRASES.open(a.title) } },
+    shown.map((i) => ({ kind: 'text' as const, title: i.title, text: firstSentences(i.text, 2), quote: SOURCES.page(i.title) })),
+    shown.slice(1).map((i) => ({ href: i.href, label: PHRASES.open(i.title) })),
   );
 }
 
@@ -657,6 +739,12 @@ export function suggestionAnswer(items: { title: Text; href: string; entity: str
     [],
     items.slice(1).map((i) => ({ href: i.href, label: PHRASES.open(i.title) })),
   );
+}
+
+// A short question back when a word could mean several things and nothing
+// else in the question says which ("Is it live?"): no guess, no link.
+export function clarifyAnswer(text: Text): DocAnswer {
+  return { passageId: 'clarify', source: 'clarify', text, link: { href: '', label: empty }, blocks: [], links: [], chunkIds: [] };
 }
 
 export function noMoreAnswer(previous: DocAnswer): DocAnswer {

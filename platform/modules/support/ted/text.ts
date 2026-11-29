@@ -164,5 +164,14 @@ export function excerpt(text: string, max = 420): string {
 }
 
 export function sentences(text: string): string[] {
-  return (text.match(/[^.!?…]+[.!?…]+[»“”"’)]*\s*|[^.!?…]+$/g) ?? [text]).map((s) => s.trim()).filter(Boolean);
+  const pieces = text.match(/[^.!?…]+[.!?…]+[»“”"’)]*\s*|[^.!?…]+$/g) ?? [text];
+  // A sentence never starts in lower case: a piece that does continues the one
+  // before it, after an abbreviation ("т.нар. етапно дишане") — joined exactly
+  // as written.
+  const out: string[] = [];
+  for (const p of pieces) {
+    if (out.length && /^\s*[a-zа-я]/.test(p)) out[out.length - 1] += p;
+    else out.push(p);
+  }
+  return out.map((s) => s.trim()).filter(Boolean);
 }

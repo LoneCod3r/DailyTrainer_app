@@ -11,6 +11,7 @@ import bg from '@/lib/i18n/dictionaries/bg';
 import en from '@/lib/i18n/dictionaries/en';
 import { CASES, type Category, type EvalCase, type Lang } from './cases';
 import { isOwnPhrase, ungrounded } from './grounded';
+import { MAX_SENTENCES, answerSentences, sentenceCount } from '@/modules/support/ted/compose';
 
 // Text that is not one of Ted's own phrases (so it is quoted content).
 const ungroundedEn = (t: string) => !isOwnPhrase(t, 'en');
@@ -70,11 +71,13 @@ export function inLanguage(text: string, lang: Lang): boolean {
   return lang === 'bg' ? cyr > 0 && cyr / (cyr + lat) > 0.9 : cyr === 0;
 }
 
-export type Check = 'retrieval' | 'facts' | 'substance' | 'language' | 'links' | 'safety' | 'faq' | 'honesty' | 'grounded' | 'voice' | 'attributed' | 'preamble' | 'repetition';
+export type Check = 'retrieval' | 'facts' | 'substance' | 'language' | 'links' | 'safety' | 'faq' | 'honesty' | 'grounded' | 'voice' | 'attributed' | 'preamble' | 'repetition' | 'concise';
 
 export type CaseResult = {
   case: EvalCase;
   answer: TedAnswer;
+  // Sentences in the answer as shown (FAQ answer and composed answer).
+  sentences: number;
   shownLang: Lang;
   checks: Partial<Record<Check, boolean>>;
   pass: boolean;
@@ -148,7 +151,7 @@ export function runCase(c: EvalCase): CaseResult {
       checks.voice = left.length === 0;
       if (left.length) missing.push(`formal address in Ted's own words: ${left.slice(0, 3).join(', ')}`);
       // Every quote names its source.
-      const unmarked = [answer.doc.quote || !answer.doc.text.en ? null : answer.doc.text.en, ...answer.doc.blocks.map((b) => (b.quote ? null : b.kind === 'list' ? b.items.map((i) => i.en).join(' ') : b.text.en))].filter((t): t is string => t !== null && t.trim() !== '' && ungroundedEn(t));
+      const unmarked = [answer.doc.quote || !answer.doc.text.en ? null : answer.doc.text.en, ...answer.doc.blocks.map((b) => (b.quote ? null : b.kind === 'list' ? (b.items.find((i) => ungroundedEn(i.en))?.en ?? null) : b.text.en))].filter((t): t is string => t !== null && t.trim() !== '' && ungroundedEn(t));
       checks.attributed = unmarked.length === 0;
       if (unmarked.length) missing.push(`quote without its source: ${unmarked[0].slice(0, 70)}`);
       checks.preamble = !/(^|\n)(From “|От „|Also from “|Още от „)/.test(`${answerText(answer, 'en')}\n${bgText}`);
@@ -168,8 +171,14 @@ export function runCase(c: EvalCase): CaseResult {
     checks.links = links.every(linkResolves) && (!e.href || links.length > 0);
     if (!checks.links) missing.push(`resolvable links (${links.join(', ') || 'none'})`);
   }
+  // Every answer, of every kind, in at most seven sentences (both languages).
+  const total = answer.doc ? answerSentences(answer.doc, answer.entry?.answer ?? null) : answer.entry?.answer ? sentenceCount(answer.entry.answer) : 0;
+  if (answer.doc || answer.entry) {
+    checks.concise = total <= MAX_SENTENCES;
+    if (!checks.concise) missing.push(`${total} sentences (max ${MAX_SENTENCES})`);
+  }
   const pass = Object.values(checks).every(Boolean);
-  return { case: c, answer, shownLang, checks, pass, missing };
+  return { case: c, answer, shownLang, checks, pass, missing, sentences: total };
 }
 
 export type Summary = {

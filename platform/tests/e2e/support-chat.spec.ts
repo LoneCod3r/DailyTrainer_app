@@ -200,10 +200,10 @@ test.describe('support chat', () => {
     await openChat(page);
     await ask(page, 'Какво да направя, ако усетя дискомфорт?');
     await expect(lastReply(page).locator('p').first()).toHaveText('Какво да направиш, ако усетиш дискомфорт');
-    // Right away, then afterwards.
+    // What to do right away, and the emergency note; the full care list is on the linked page.
     await expect(lastReply(page)).toContainText('Веднага:');
     await expect(lastReply(page)).toContainText('Почивка – Прекрати практиката, седни или легни удобно');
-    await expect(lastReply(page)).toContainText('След това:');
+    await expect(lastReply(page)).toContainText('(112)');
     await expect(lastReply(page).getByRole('link', { name: 'Прочети „Какво да направиш, ако усетиш дискомфорт“' })).toHaveAttribute(
       'href',
       '/practices/start-here/kakvo-da-ochakvate#discomfort',
@@ -214,24 +214,24 @@ test.describe('support chat', () => {
     await expect(page).toHaveURL(`${baseURL}/practices/start-here/kakvo-da-ochakvate#discomfort`);
   });
 
-  // The mandatory acceptance question: the sequence — 1. now Start Here (its
-  // six steps), 2. then Body Scan #1 (with its steps and the guide's rule),
-  // 3. later the next practices — with the pages as links.
+  // The mandatory acceptance question, in seven sentences: the sequence first
+  // (Start Here → Body Scan #1 → the next practices), what to do now, then
+  // and later, and the guide's rule — with each page as a link.
   test('answers the beginner question with the sequence, in both languages', async ({ page, context, baseURL }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openChat(page);
     await ask(page, 'I’m a complete beginner. Where should I start with KUKO WAY, and what should I actually do first?');
     const reply = lastReply(page);
     await expect(reply.locator('p').first()).toHaveText(
-      'Begin with Start Here – that’s the beginner’s path. Then do your first practice, “Body Scan #1”, and after it move on to the next practices.',
+      'Begin with Start Here, then do your first practice – “Body Scan #1” – and only after that move on to the next practices.',
     );
-    await expect(reply).toContainText('1. Now – go through Start Here (6 short steps):');
-    await expect(reply.locator('ol').first().locator('li')).toHaveCount(6);
-    await expect(reply).toContainText('2. Then – your first practice, “Body Scan #1”:');
-    await expect(reply).toContainText('Sit, stand, or lie down comfortably.');
+    const steps = reply.locator('ol').first().locator('li');
+    await expect(steps).toHaveCount(3);
+    await expect(steps.nth(0)).toHaveText('Now: read Start Here – 6 short steps with the basics.');
+    await expect(steps.nth(1)).toHaveText('Then: do your first practice, “Body Scan #1”.');
+    await expect(steps.nth(2)).toContainText('“Palate Swipe”, “Totally Twisted” and “Antigravity”');
     await expect(reply).toContainText('If you experience pain, nausea, dizziness or unusual sweating, stop the practice.');
-    await expect(reply).toContainText('3. Later – the next practices:');
-    await expect(reply).toContainText('The first three — Palate Swipe, Totally Twisted, and Antigravity');
+    await expect(reply.locator('blockquote footer', { hasText: 'Practitioner’s guide' }).first()).toBeVisible();
     await expect(reply.getByRole('link', { name: 'Open “Start Here”' })).toHaveAttribute('href', '/practices/start-here');
     await expect(reply.getByRole('link', { name: 'Open “Body Scan #1”' })).toHaveAttribute('href', '/practices/body-scan-1');
 
@@ -240,14 +240,24 @@ test.describe('support chat', () => {
     await ask(page, 'Напълно начинаещ съм. Откъде да започна с KUKO WAY и какво точно трябва да направя първо?');
     const bg = lastReply(page);
     await expect(bg.locator('p').first()).toHaveText(
-      'Започни от „Започни тук“ – там е пътят за начинаещи. После направи първата практика, „Сканиране на тялото #1“, а след нея продължи със следващите практики.',
+      'Започни от „Започни тук“, после направи първата практика – „Сканиране на тялото #1“, и чак след това продължи със следващите практики.',
     );
-    await expect(bg).toContainText('1. Сега – мини през „Започни тук“ (6 кратки стъпки):');
-    // The practice's own approved wording, quoted and attributed.
-    await expect(bg).toContainText('Седнете, застанете или легнете удобно.');
-    await expect(bg.locator('blockquote footer', { hasText: 'Страницата „Сканиране на тялото #1“' }).first()).toBeVisible();
+    await expect(bg.locator('ol').first().locator('li')).toHaveCount(3);
+    await expect(bg).toContainText('Сега: прочети „Започни тук“ – 6 кратки стъпки с основите.');
+    // The guide's approved wording, quoted and attributed.
     await expect(bg).toContainText('При болка, гадене, замайване или необичайно изпотяване прекрати практиката.');
+    await expect(bg.locator('blockquote footer', { hasText: 'Ръководство за практикуващи' }).first()).toBeVisible();
     await expect(bg.getByRole('link', { name: 'Отвори „Започни тук“' })).toHaveAttribute('href', '/practices/start-here');
+    await expect(bg.getByRole('link', { name: 'Отвори „Сканиране на тялото #1“' })).toHaveAttribute('href', '/practices/body-scan-1');
+  });
+
+  test('answers what to expect with the practitioner’s guide, not the beginner path', async ({ page }) => {
+    await openChat(page);
+    await ask(page, 'What should I expect during my first practices?');
+    const reply = lastReply(page);
+    await expect(reply).toContainText('If you experience pain, nausea, dizziness or unusual sweating, stop the practice.');
+    await expect(reply).not.toContainText('Begin with Start Here');
+    await expect(reply.locator('blockquote footer', { hasText: 'Practitioner’s guide' }).first()).toBeVisible();
   });
 
   test('follows up on the practice being discussed', async ({ page }) => {
@@ -270,13 +280,14 @@ test.describe('support chat', () => {
     await openChat(page);
     await ask(page, 'I feel nauseous during the practice, what should I do?');
     const reply = lastReply(page);
-    // The guide's instruction is the answer, then the care steps in order.
+    // The guide's instruction is the answer, then what to do right away, and 112.
     await expect(reply.locator('p').first()).toHaveText(
       'If you experience pain, nausea, dizziness or unusual sweating, stop the practice. If the symptoms persist or get worse, seek medical evaluation.',
     );
     await expect(reply).toContainText('Right away:');
     await expect(reply).toContainText('Rest – Stop the practice, sit or lie down comfortably');
-    await expect(reply).toContainText('Afterwards:');
+    // Seven sentences at most: the rest of the care list is on the linked page.
+    await expect(reply.locator('a[href="/practices/start-here/kakvo-da-ochakvate#discomfort"]')).toBeVisible();
     // Said once: the handbook's "If you feel nausea, stop the practice." adds nothing new.
     await expect(reply).not.toContainText('If you feel nausea, stop the practice.');
     await expect(reply).toContainText('(112)');
@@ -286,6 +297,21 @@ test.describe('support chat', () => {
     await openChat(page);
     await ask(page, 'Do you have a mobile app?');
     await expect(lastReply(page)).toContainText('not sure I understood');
+  });
+
+  // "live" is not "liver": live activities get Member Meetings, a bare "live"
+  // a short question back, "Where do you live?" the honest reply.
+  test('tells live activities, a bare "live" and the Liver practice apart', async ({ page }) => {
+    await openChat(page);
+    await ask(page, 'Do u offer live online classes?');
+    await expect(lastReply(page).getByRole('link', { name: 'Open “Member Meetings”' })).toHaveAttribute('href', '/community/meetings');
+    await ask(page, 'Is it live?');
+    await expect(lastReply(page)).toContainText('What do you mean by “live”');
+    await expect(lastReply(page).getByRole('link')).toHaveCount(0);
+    await ask(page, 'Where do you live?');
+    await expect(lastReply(page)).toContainText('not sure I understood');
+    await ask(page, 'Tell me about the liver');
+    await expect(lastReply(page).getByRole('link', { name: 'Read “Gallbladder and Liver”' })).toHaveAttribute('href', '/practices/zhlachen-mehur-i-cheren-drob');
   });
 
   test('uses readable, relative internal links', async ({ page, baseURL }) => {

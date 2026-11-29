@@ -23,6 +23,8 @@ import {
   chapterAnswer,
   compareAnswer,
   noMoreAnswer,
+  clarifyAnswer,
+  PHRASES,
   pageAnswer,
   passageAnswer,
   practiceAnswer,
@@ -251,8 +253,8 @@ function continuation(ctx: TedContext): DocAnswer {
   if (entity?.kind === 'practice') {
     const p = practiceOf(entity);
     const shownSteps = ctx.chunkIds.some((id) => id.includes(':steps:'));
-    if (!shownSteps && p.instructions?.length) return practiceAnswer(p, 'howto');
-    if (!ctx.chunkIds.some((id) => id.endsWith(':benefits')) && p.benefits?.length) return practiceAnswer(p, 'benefits');
+    if (!shownSteps && p.instructions?.length) return practiceAnswer(p, 'howto', { followUp: true });
+    if (!ctx.chunkIds.some((id) => id.endsWith(':benefits')) && p.benefits?.length) return practiceAnswer(p, 'benefits', { followUp: true });
   }
   const shown = new Set(ctx.chunkIds);
   const next = rank(ctx.question)
@@ -352,6 +354,15 @@ const wholePassage = (question: string) => {
 };
 
 // Supporting the site (donations), not contacting the team.
+// "Live" ("на живо") as the question's only content word, with no activity
+// it could describe (class, session, event, meeting, stream).
+const LIVE_STEMS = new Set(['live', 'живо']);
+const LIVE_ACTIVITIES = ['class', 'session', 'event', 'meeting', 'stream', 'online', 'занимани', 'сеси', 'събити', 'срещ', 'клас', 'онлайн', 'излъчв'];
+function isBareLive(question: string): boolean {
+  const terms = termsOf(question).filter((t) => !GENERIC.has(t.stem) && !GENERIC.has(t.loose));
+  return terms.length > 0 && terms.every((t) => LIVE_STEMS.has(t.stem)) && !hasAny(question, LIVE_ACTIVITIES);
+}
+
 const SUPPORT_US = ['support kuko', 'support the site', 'support you', 'support us', 'подкрепи ни', 'donat', 'подкрепя', 'подкрепи', 'подкрепим', 'дари', 'дарение', 'дарения'];
 
 export function answerQuestion(question: string, ctx?: TedContext): TedAnswer {
@@ -383,6 +394,13 @@ export function answerQuestion(question: string, ctx?: TedContext): TedAnswer {
     return { entry: e, doc, context: { question, entity, chunkIds, doc } };
   };
 
+  // "Live" with nothing to say what it's about: not the Liver practice, and
+  // not a guess. "Where do you live?" asks about something the site doesn't
+  // publish; "Is it live?" gets a short question back. With an activity
+  // ("live online classes") or anything else to answer ("I live alone, can I
+  // practise?"), the question goes on as usual.
+  if (isBareLive(question)) return /\bwhere\b|къде/iu.test(question) ? { entry: null, doc: null } : done(clarifyAnswer(PHRASES.clarifyLive), null);
+
   // "Tell me more" continues the previous topic.
   if (intent === 'more' && ctx && !exact.length && specificCount <= 2) return done(continuation(ctx), null);
 
@@ -404,6 +422,9 @@ export function answerQuestion(question: string, ctx?: TedContext): TedAnswer {
 
   // Where to begin, in words the FAQ doesn't list.
 const BEGINNER_CUES = ['day one', 'day 1', 'first day', 'where do i begin', 'what do i do first', 'very first', 'първия ден', 'първи ден', 'от къде да почна', 'откъде да почна'];
+
+// Asking what to expect ("What should I expect during my first practices?").
+const EXPECT_WORDS = ['expect', 'what will i feel', 'what might i feel', 'what may i feel', 'очаквам', 'очаква', 'какво ще усетя', 'какво може да усетя'];
 
 // Supporting KUKO WAY: the Support Us page, not the contact answer.
   if (hasAny(question, SUPPORT_US) && !hasAny(question, ['contact', 'свърж', 'email', 'имейл'])) {
@@ -434,7 +455,9 @@ const BEGINNER_CUES = ['day one', 'day 1', 'first day', 'where do i begin', 'wha
   const onlyPartial = entities.filter((e) => !e.exact && e.entity.kind === 'practice');
   const single = !exact.length && onlyPartial.length === 1 && onlyPartial[0].rare ? onlyPartial[0].entity : undefined;
   const practice = practices[0] ?? single ?? (followed?.kind === 'practice' ? followed : undefined);
-  if (practice) return done(practiceAnswer(practiceOf(practice), focusFor(intent, concepts)), null);
+  // A follow-up about the practice already discussed answers only the new
+  // question, without its introduction again.
+  if (practice) return done(practiceAnswer(practiceOf(practice), focusFor(intent, concepts), { followUp: practice === followed }), null);
 
   // Seated practice, symptoms and what to expect: the guide leads.
   if (concepts.includes('seated') && !concepts.some((c) => SYMPTOMS.includes(c))) return done(seatedAnswer(), null);
@@ -443,6 +466,10 @@ const BEGINNER_CUES = ['day one', 'day 1', 'first day', 'where do i begin', 'wha
   // A handbook chapter asked about as a whole ("Tell me about Foundations of
   // Fascia", „Какво да очаквам?“): its text, or what each section says.
   const asksWho = hasAny(question, ['who', 'кой', 'коя', 'кои са хората']);
+  // What to expect (during the first practices, in general): the
+  // practitioner's guide's own answer, not the beginner's path.
+  if (hasAny(question, EXPECT_WORDS)) return done(chapterAnswer('what-to-expect'), null);
+
   const chapter = asksWho ? undefined : (exact.find((e) => e.kind === 'chapter') ?? (followed?.kind === 'chapter' ? followed : undefined));
   const chapterWords = chapter ? Math.max(...chapter.names.map((n) => n.size)) : 0;
   if (chapter && specificCount <= chapterWords) return done(chapterAnswer(chapter.id.slice('chapter:'.length)), null);

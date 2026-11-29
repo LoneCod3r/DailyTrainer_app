@@ -79,7 +79,8 @@ for (const p of getAllPractices()) {
   const kids = getChildPractices(p);
   both(`howto:${p.slug}`, 'howto', { bg: [`Как се прави „${title('bg')}“?`], en: [`How do I do “${title('en')}”?`] }, (lang) => ({
     href: [href],
-    facts: steps ? [L(steps[0], lang), L(steps[steps.length - 1], lang)] : kids.map((k) => L(k.title, lang)),
+    // Seven sentences: the first steps, the rest on the practice page (linked).
+    facts: steps ? [L(steps[0], lang)] : kids.map((k) => L(k.title, lang)),
     substantive: true,
   }));
   if (p.benefits?.length) {
@@ -166,13 +167,11 @@ both(
   },
   (lang) => ({
     href: ['/practices/start-here', '/practices/body-scan-1'],
-    // Body Scan #1 (title, intro, first step), the handbook's "first three
-    // maneuvers" sentence, and the guide's body-signals safety rule.
+    // The sequence in seven sentences: Start Here, Body Scan #1, the first
+    // three maneuvers, and the guide's body-signals safety rule.
     facts: [
       L(scan.title, lang),
-      first(L(scan.intro![0], lang)),
-      L(scan.instructions![0].steps[0], lang),
-      handbook('evolution-of-training', null, 1, lang).split(/(?<=\.)\s+/)[1],
+      ...['plazgane-po-nebtseto', 'palno-usukvane', 'antigravitatsiya'].map((slug) => L(getPracticeBySlug(slug)!.title, lang)),
       SIGNALS(lang),
     ],
     substantive: true,
@@ -180,7 +179,7 @@ both(
 );
 both('beginner:short', 'beginner', { bg: ['Как да започна?'], en: ['How do I get started?'] }, (lang) => ({
   href: ['/practices/start-here'],
-  facts: [L(scan.instructions![0].steps[0], lang)],
+  facts: [L(scan.title, lang)],
   substantive: true,
 }));
 both('beginner:experience', 'beginner', { bg: ['Трябва ли ми опит, за да започна?'], en: ['Do I need any experience to start?'] }, (lang) => ({

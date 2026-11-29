@@ -346,7 +346,16 @@ export const SITE_PAGES: SitePage[] = [
     id: 'meetings',
     href: '/community/meetings',
     title: t((d) => d.meetings.pageTitle),
-    names: [t((d) => d.meetings.pageTitle), pair('срещи', 'meetings'), pair('среща на живо', 'live session')],
+    // How visitors ask about live activities ("live online classes"). Never a
+    // bare "live", which would read as the start of "liver".
+    names: [
+      t((d) => d.meetings.pageTitle),
+      pair('срещи', 'meetings'),
+      pair('среща на живо', 'live session'),
+      pair('занимания на живо', 'live classes'),
+      pair('събития на живо', 'live events'),
+      pair('класове на живо', 'online classes'),
+    ],
     facts: [t((d) => d.meetings.pageSubtitle)],
     dynamic: true,
   },

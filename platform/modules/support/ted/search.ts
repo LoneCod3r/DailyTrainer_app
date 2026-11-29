@@ -66,12 +66,24 @@ for (const doc of INDEX) {
   for (const s of new Set([...doc.titleLoose, ...doc.textLoose])) DF_LOOSE.set(s, (DF_LOOSE.get(s) ?? 0) + 1);
 }
 
+// A whole English word of four letters is its own stem, and also the loose
+// stem (first four letters) of longer, unrelated words: "live" is not "liver",
+// "pull" is not "pullover". It matches itself and its own forms — an ending
+// that starts with s, e, i or m (-s, -es, -ed, -er, -ing, -ment: "move"/
+// "movement", "long"/"longer") — never another word that happens to start
+// with it. Bulgarian words keep the loose match for their endings.
+const wholeEnglish = (t: Term) => t.word.length === 4 && /^[a-z]+$/.test(t.word);
+const ENDINGS = ['', 's', 'e', 'i', 'm'];
+const forms = (t: Term) => ENDINGS.map((e) => `${t.word}${e}`);
+const hasWhole = (t: Term, stems: { has: (s: string) => boolean }) => forms(t).some((f) => stems.has(f));
+const knownLoose = (t: Term) => (wholeEnglish(t) ? hasWhole(t, DF) : DF_LOOSE.has(t.loose));
+
 // Rarer terms weigh more. A term the content never uses gets the highest
 // weight, so a question about something unpublished ("mobile app") is not
 // "covered" by its common words.
 const idf = (df: number) => Math.log(1 + (N - df + 0.5) / (df + 0.5));
 const termWeight = (t: Term) => {
-  const df = DF.get(t.stem) ?? DF_LOOSE.get(t.loose);
+  const df = DF.get(t.stem) ?? (wholeEnglish(t) ? forms(t).map((f) => DF.get(f)).find((n) => n !== undefined) : DF_LOOSE.get(t.loose));
   return idf(df ?? 0);
 };
 
@@ -139,7 +151,9 @@ export function rank(question: string, options: SearchOptions = {}): Hit[] {
       let factor = 1;
       if (tf === 0) {
         // Loose stem: same first four letters ("рамото"/"раменете").
-        const loose = (doc.titleLoose.has(t.loose) ? 3 : 0) + (doc.textLoose.has(t.loose) ? 1 : 0);
+        const loose = wholeEnglish(t)
+          ? (hasWhole(t, doc.title) ? 3 : 0) + (hasWhole(t, doc.text) ? 1 : 0)
+          : (doc.titleLoose.has(t.loose) ? 3 : 0) + (doc.textLoose.has(t.loose) ? 1 : 0);
         if (loose === 0) continue;
         tf = loose;
         // A word of four letters or fewer is its own loose stem: a full match.
@@ -192,7 +206,7 @@ export function searchReliable(question: string, options: SearchOptions = {}): H
 // ("calories", "studio", "Sofia"): a sign the answer isn't on the site.
 export function unknownTerms(question: string): string[] {
   return dedupe(termsOf(question))
-    .filter((t) => !isGeneric(t) && !DF.has(t.stem) && !DF_LOOSE.has(t.loose))
+    .filter((t) => !isGeneric(t) && !DF.has(t.stem) && !knownLoose(t))
     .map((t) => t.word);
 }
 
@@ -245,7 +259,9 @@ for (const e of ENTITIES) for (const s of new Set(e.names.flatMap((n) => [...n])
 
 // Words that never identify an entity on their own: a bare "reset" is
 // neither Organ Reset nor a Reset Program (see the FAQ).
-const NOT_DISTINCTIVE = new Set(['reset', 'ресет', 'рестa', 'реста', 'practi', 'pract', 'практ', 'free', 'безпл', 'body', 'тялот', 'тяло', 'scan', 'сканир', 'скани']);
+const NOT_DISTINCTIVE = new Set(['reset', 'ресет', 'рестa', 'реста', 'practi', 'pract', 'практ', 'free', 'безпл', 'body', 'тялот', 'тяло', 'scan', 'сканир', 'скани',
+  // "live" / "на живо" alone don't name Member Meetings ("Where do you live?").
+  'live', 'живо']);
 
 // rare: the partial match rests on a word used in at most two places in the
 // content ("thyroid"), so the entity can be answered directly.
@@ -261,9 +277,13 @@ export function findEntities(question: string): EntityMatch[] {
   // it starts with a question word of four letters or more ("ear"/"ears").
   // A short name word (three letters) only as itself or its plural ("ear"/
   // "ears"), not as the start of another word ("път"/"пъти").
+  // A whole English word shorter than a stem is not the start of a longer
+  // name word: "live" is not "liver" (Bulgarian words keep their endings
+  // matched — "врат"/"врата").
+  const prefixOf = (q: string, w: string) => w.startsWith(q) && q.length >= 4 && (q.length >= 5 || !/^[a-z]+$/.test(q) || w === `${q}s` || w === `${q}es`);
   const inQuestion = (w: string) =>
     numbers.includes(w) ||
-    words_.some((q) => q === w || (q.startsWith(w) && (w.length >= 4 || q === `${w}s`)) || (w.startsWith(q) && q.length >= 4));
+    words_.some((q) => q === w || (q.startsWith(w) && (w.length >= 4 || q === `${w}s`)) || prefixOf(q, w));
   const qWithNumbers = { has: inQuestion };
   const out: EntityMatch[] = [];
   for (const entity of ENTITIES) {
