@@ -368,7 +368,7 @@ export const FAQ: FaqEntry[] = [
     // (docs/v1-implementation-notes.md).
     id: 'browse',
     question: { bg: 'Мога ли да разглеждам практиките, преди да избера?', en: 'Can I browse the practices before choosing?' },
-    keywords: ['browse', 'look around', 'before choosing', 'before i choose', 'разглежд', 'разгледам', 'преди да избера', 'преди да започна'],
+    keywords: ['browse', 'look around', 'before choosing', 'before i choose', 'разглежд', 'разгледам', 'преди да избера', 'преди да започна', 'need an account to', 'without an account', 'трябва ли ми профил', 'без профил'],
     answer: {
       bg: 'Да. Всяка практика има собствена страница с описание и стъпките, а където е нужно – и бележка за безопасност, така че можеш да я прочетеш, преди да започнеш. Разгледай „Библиотека“ или „Почувствай се по-добре сега“. За да практикуваш, не ти трябва профил.',
       en: 'Yes. Every practice has its own page with a description and the steps, plus a safety note where needed, so you can read it before you start. Browse the Library or Feel Better Now. You don’t need an account to practise.',
@@ -397,7 +397,7 @@ export const FAQ: FaqEntry[] = [
   {
     id: 'journey',
     question: { bg: 'Къде виждам напредъка си?', en: 'Where can I see my progress?' },
-    keywords: ['journey', 'progress', 'statistic', 'favorite', 'favourite', 'note', 'streak', 'път', 'напред', 'статистик', 'любим', 'бележк', 'серия'],
+    keywords: ['journey', 'progress', 'statistic', 'favorite', 'favourite', 'note', 'streak', 'път ', 'пътя', 'пътят', 'напредък', 'статистик', 'любим', 'бележк', 'серия'],
     // "History" only as the visitor's own (practice) history, never a bare
     // 'history' / 'истори', which also caught "the history of KUKO WAY".
     // A compound so "my practice history" wins over the practice keyword.
@@ -782,10 +782,13 @@ export const FAQ: FaqEntry[] = [
   },
 ];
 
-// The general section answers that a documentation passage may replace
-// when the question names a handbook chapter or practice by its exact title
-// (see answerQuestion in retrieval.ts). Every other entry always wins.
-export const DOC_OVERRIDABLE_IDS = new Set(['learn', 'practices']);
+// The general answers that Ted's content search may replace when the question
+// is more specific than they are — a practice or page by name, a symptom, an
+// exact chapter title — or enrich with the substance behind them: Start Here
+// with the actual first steps, Free Videos with the video titles, Practices
+// with the list of practices (see answerQuestion in retrieval.ts). Every
+// other entry always wins.
+export const DOC_OVERRIDABLE_IDS = new Set(['learn', 'practices', 'navigation', 'start', 'videos']);
 
 // Lowercase words separated by single spaces, padded with a space at each
 // end: punctuation (?, !, …, quotes, full-width forms), extra whitespace

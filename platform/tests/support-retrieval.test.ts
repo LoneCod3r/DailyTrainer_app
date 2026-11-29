@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { getCatalog } from '@/modules/commerce/catalog';
@@ -8,19 +8,23 @@ import { getHandbookSections, getPracticeBySlug, getPractitionerGuide } from '@/
 import { FAQ } from '@/modules/support/faq';
 import { PASSAGES, answerQuestion, searchDocs, toDocAnswer } from '@/modules/support/retrieval';
 
-// Ted's documentation search (modules/support/retrieval.ts): quoted
-// passages from the approved, public KUKO WAY content when the FAQ has no
-// answer — deterministic, local, no AI or paid service.
+// Ted's documentation search (modules/support/retrieval.ts and ted/): answers
+// composed from the approved, public KUKO WAY content — deterministic, local,
+// no AI or paid service.
 
 const HANDBOOK_HREFS = new Set(getHandbookSections().map((s) => handbookSectionHref(s)));
 const GUIDE_HREFS = new Set(getPractitionerGuide().map((s) => `${WHAT_TO_EXPECT_HREF}#${s.id}`));
 const doc = (question: string) => answerQuestion(question).doc;
+// A site route that exists: app/(app)<href>/page.tsx (anchor dropped).
+const routeExists = (href: string) => existsSync(join(__dirname, '..', 'app', '(app)', href.split('#')[0], 'page.tsx'));
 
 describe('documentation index', () => {
   it('holds only public page content from the approved sources', () => {
     expect(PASSAGES.length).toBeGreaterThan(50);
     for (const p of PASSAGES) {
-      expect(p.source, p.id).toMatch(/^content\/(start-here|practices|practice-overview|practitioner-guide)\.ts › /);
+      // The approved content modules, the Start Here summaries, and the pages'
+      // own copy in the interface dictionaries.
+      expect(p.source, p.id).toMatch(/^(content\/(start-here|practices|practice-overview|practitioner-guide|start-here-summaries)\.ts|lib\/i18n\/dictionaries)( › |$)/);
       expect(p.text.bg.trim(), p.id).not.toBe('');
       expect(p.text.en.trim(), p.id).not.toBe('');
     }
@@ -32,7 +36,8 @@ describe('documentation index', () => {
         HANDBOOK_HREFS.has(p.href) ||
         GUIDE_HREFS.has(p.href) ||
         p.href === '/practices' ||
-        (p.href.startsWith('/practices/') && getPracticeBySlug(p.href.slice('/practices/'.length)) !== undefined);
+        (p.href.startsWith('/practices/') && getPracticeBySlug(p.href.slice('/practices/'.length)) !== undefined) ||
+        routeExists(p.href);
       expect(ok, `${p.id} → ${p.href}`).toBe(true);
     }
   });
@@ -68,10 +73,11 @@ describe('documentation answers', () => {
     ['What are your beliefs?', '/practices/start-here/nashite-ubezhdeniya'],
     ['Какви са вашите убеждения?', '/practices/start-here/nashite-ubezhdeniya'],
     ['Who is Garry Lineham?', '/practices/start-here/kakvo-e-kuko-way'],
-    // Safety, with everyday phrasings
-    ['What if I feel dizzy?', '/practices/start-here/saveti-za-nachalo'],
-    ['I feel lightheaded', '/practices/start-here/saveti-za-nachalo'],
-    ['Какво да правя, ако ми се завие свят?', '/practices/start-here/saveti-za-nachalo'],
+    // Safety, with everyday phrasings: the practitioner's guide (the current
+    // guidance) leads; the handbook's tip follows (see "practitioner's guide").
+    ['What if I feel dizzy?', '/practices/start-here/kakvo-da-ochakvate#physical'],
+    ['I feel lightheaded', '/practices/start-here/kakvo-da-ochakvate#physical'],
+    ['Какво да правя, ако ми се завие свят?', '/practices/start-here/kakvo-da-ochakvate#physical'],
     ['Can I do the maneuvers seated?', '/practices/start-here/kakvo-da-ochakvate'],
     ['Мога ли да правя маневрите седнал?', '/practices/start-here/kakvo-da-ochakvate'],
     // The practitioner's guide on the "What to Expect" step, at its section
@@ -96,7 +102,9 @@ describe('documentation answers', () => {
     expect(answer!.link.href).toBe(href);
   });
 
-  it('quotes the source word for word, introduced by its title, in both languages', () => {
+  // Under its title as the heading, with no "From …:" preamble, exactly as
+  // published, and marked as a quote from its source.
+  it('quotes the source word for word, under its title, in both languages', () => {
     for (const question of [
       'Какво е фасция?',
       'What is counter-rotation?',
@@ -107,15 +115,15 @@ describe('documentation answers', () => {
     ]) {
       const hit = searchDocs(question)!;
       const answer = toDocAnswer(hit.passage);
-      for (const [locale, lead] of [
-        ['bg', `От „${hit.passage.title.bg}“: `],
-        ['en', `From “${hit.passage.title.en}”: `],
-      ] as const) {
-        expect(answer.text[locale].startsWith(lead), question).toBe(true);
-        const quote = answer.text[locale].slice(lead.length);
+      expect(answer.heading).toEqual(hit.passage.title);
+      for (const locale of ['bg', 'en'] as const) {
+        const quote = answer.text[locale];
+        const source = hit.passage.text[locale];
         expect(quote.length).toBeGreaterThan(20);
-        expect(hit.passage.text[locale].startsWith(quote), `${question} (${locale})`).toBe(true);
+        expect(source.startsWith(quote), `${question} (${locale})`).toBe(true);
         expect(quote.length).toBeLessThanOrEqual(520);
+        expect(quote).not.toMatch(/^(From “|От „)/);
+        expect(answer.quote?.[locale], question).toBeTruthy();
       }
       expect(answer.link.label.bg).toBe(`Прочети „${hit.passage.title.bg}“`);
       expect(answer.link.label.en).toBe(`Read “${hit.passage.title.en}”`);
@@ -173,8 +181,18 @@ describe('the FAQ stays first', () => {
     ['Where are the articles on fascia?', 'learn'],
   ])('%s → FAQ %s', (question, id) => {
     const answer = answerQuestion(question);
-    expect(answer.doc).toBeNull();
+    // "Where do I start?" gets the actual first steps, which cover what the
+    // FAQ's route summary says, so they replace it rather than repeat it.
+    if (id === 'start') {
+      expect(answer.entry).toBeNull();
+      expect(answer.doc?.passageId).toBe('beginner');
+      return;
+    }
     expect(answer.entry?.id).toBe(id);
+    // "What are the practices?" keeps the FAQ answer first and adds the list
+    // of practices; every other topic is the FAQ answer alone.
+    if (id === 'practices' && /what are|какво представляват/i.test(question)) expect(answer.doc?.passageId).toBe('list:practices');
+    else expect(answer.doc).toBeNull();
   });
 
   it('keeps brand history away from Journey and personal history with it', () => {
@@ -361,8 +379,20 @@ describe('practitioner’s guide', () => {
     }
   });
 
-  it('keeps the existing answers: the handbook still answers what it answered before', () => {
-    expect(doc('What if I feel dizzy?')!.link.href).toBe('/practices/start-here/saveti-za-nachalo');
+  // Source authority (editorial decision, 29.11.2026): where the guide and
+  // the handbook both speak to a symptom, the guide leads and the handbook's
+  // tip follows, with the note that the guide applies where they differ.
+  it('leads with the guide on dizziness and keeps the handbook’s tip after it', () => {
+    const answer = doc('What if I feel dizzy?')!;
+    expect(answer.link.href).toBe('/practices/start-here/kakvo-da-ochakvate#physical');
+    expect(answer.text.en).toContain('If you experience pain, nausea, dizziness or unusual sweating, stop the practice.');
+    expect(answer.links.map((l) => l.href)).toContain('/practices/start-here/saveti-za-nachalo');
+    // The handbook adds only what the guide hasn't said: not "stop the
+    // practice" again, but where to sit or lie down.
+    const rest = answer.blocks.map((b) => ('text' in b ? b.text.en : '')).join('\n');
+    expect(rest).toContain('Sit or lie down safely and wait for the sensation to pass.');
+    expect(rest).not.toContain('If you feel dizzy, stop the practice.');
+    expect(rest).toContain('follow the practitioner’s guide – it’s the current guidance');
     expect(doc('Can I do the maneuvers seated?')!.link.href).toBe('/practices/start-here/kakvo-da-ochakvate');
   });
 

@@ -2,14 +2,16 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui';
 import { useLegal } from '@/components/legal/LegalProvider';
 import { clsx } from '@/lib/clsx';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import type { Locale } from '@/lib/i18n/locale';
-import { DOC_OVERRIDABLE_IDS, matchFaq, type FaqEntry, type FaqLink } from '@/modules/support/faq';
+import { matchFaq, type FaqEntry, type FaqLink } from '@/modules/support/faq';
 import type { DocAnswer } from '@/modules/support/retrieval';
+import type { Block, TedContext } from '@/modules/support/retrieval';
+import { detectLanguage } from '@/modules/support/ted/text';
 // Ted, the assistant's portrait. Imported (not served from public/) so
 // next/image resizes the large original down to the header's size.
 import tedAvatar from '@/tedd-avatar.jpeg';
@@ -19,12 +21,26 @@ const QUESTION_MAX = 300;
 // A visitor's message keeps their own words and the language they wrote in,
 // plus the entry it matched, so a language switch can re-display it without
 // matching again (see userText). entry null: the question matched nothing.
-// doc: a passage from the approved documentation, when the FAQ had no
-// answer (modules/support/retrieval.ts); its question then stays in the
-// visitor's own words, like an unmatched one.
+// doc: an answer composed from the published content
+// (modules/support/retrieval.ts), alone or after the FAQ answer; its
+// question then stays in the visitor's own words, like an unmatched one.
+// A reply is shown in the language of the question (`lang`) while the site
+// language is still the one it was asked in (`asked`); after a language
+// switch, the whole conversation follows the site language, as before.
+// `id` pairs a reply with its question: the question shows at once, and the
+// reply goes right after it when ready.
 type Message =
-  | { role: 'user'; text: string; locale: Locale; entry: FaqEntry | null }
-  | { role: 'bot'; entry: FaqEntry | null; doc?: DocAnswer | null };
+  | { role: 'user'; id: number; text: string; locale: Locale; entry: FaqEntry | null }
+  | { role: 'bot'; id: number; entry: FaqEntry | null; doc?: DocAnswer | null; lang: Locale; asked: Locale };
+
+let nextMessageId = 0;
+
+// The fallback in each language, for a question asked in the language the
+// site isn't showing (the dictionary only holds the current one's).
+const NO_MATCH: Record<Locale, string> = {
+  bg: 'Не съм сигурен, че разбрах. Мога да помогна с практики, програми, „Знание“, профила или правилата на сайта – опитай да попиташ по друг начин.',
+  en: 'I’m not sure I understood that. I can help with practices, programs, Learn, your account or the site’s policies – try asking another way.',
+};
 
 // The documentation search and its content load on demand (the chat
 // preloads it when opened), so pages don't carry it in their bundle.
@@ -115,6 +131,9 @@ export function SupportChat({ contactEmail }: { contactEmail: string }) {
   const [draft, setDraft] = useState('');
   // Answers in question order (see send).
   const queue = useRef<Promise<void>>(Promise.resolve());
+  // What the conversation is about, for follow-up questions ("How do I do
+  // it?", „А стъпките?“). Kept only in this component's memory.
+  const context = useRef<TedContext | undefined>(undefined);
 
   // Fetch the documentation search when the chat opens, so the first
   // question that needs it isn't kept waiting.
@@ -249,7 +268,17 @@ export function SupportChat({ contactEmail }: { contactEmail: string }) {
     }
   }, [open]);
 
+  // A new reply is shown from its question down, so a long answer is read
+  // from its start (not landed on at its links); otherwise the conversation
+  // follows its end, as when a question has just been sent.
   useEffect(() => {
+    const last = messages[messages.length - 1];
+    const question = last?.role === 'bot' ? panelRef.current?.querySelector<HTMLElement>(`[data-msg="user-${last.id}"]`) : null;
+    const log = question?.parentElement;
+    if (question && log) {
+      log.scrollTop = question.offsetTop - log.offsetTop - 8;
+      return;
+    }
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [messages]);
 
@@ -258,26 +287,37 @@ export function SupportChat({ contactEmail }: { contactEmail: string }) {
     setOpen(false);
   }
 
-  // The FAQ answers at once. Only when it has no answer, or a general
-  // section answer a passage might beat, is the documentation searched; the
-  // queue keeps replies in the order the questions were asked.
+  // Every question goes through Ted's answer pipeline (FAQ first, then the
+  // published content), with the conversation so far for follow-ups. If the
+  // search can't load (e.g. offline), the FAQ still answers. The queue keeps
+  // replies in the order the questions were asked.
   function send(e: FormEvent) {
     e.preventDefault();
     const question = draft.trim();
     if (!question) return;
     setDraft('');
     const asked = locale;
+    const id = nextMessageId++;
+    // The visitor's message shows at once; the reply follows it.
+    setMessages((m) => [...m, { role: 'user', id, text: question, locale: asked, entry: matchFaq(question) }]);
     queue.current = queue.current.then(async () => {
       let entry = matchFaq(question);
       let doc: DocAnswer | null = null;
-      if (entry === null || DOC_OVERRIDABLE_IDS.has(entry.id)) {
-        try {
-          ({ entry, doc } = (await loadRetrieval()).answerQuestion(question));
-        } catch {
-          // Search unavailable (e.g. offline): keep the FAQ's result.
-        }
+      let lang = detectLanguage(question, asked);
+      try {
+        const answer = (await loadRetrieval()).answerQuestion(question, context.current);
+        ({ entry, doc } = answer);
+        if (answer.lang) lang = answer.lang;
+        if (answer.context) context.current = answer.context;
+      } catch {
+        // Search unavailable: keep the FAQ's result.
       }
-      setMessages((m) => [...m, { role: 'user', text: question, locale: asked, entry }, { role: 'bot', entry, doc }]);
+      setMessages((m) => {
+        const at = m.findIndex((x) => x.role === 'user' && x.id === id);
+        const next = m.map((x) => (x.role === 'user' && x.id === id ? { ...x, entry } : x));
+        next.splice(at + 1, 0, { role: 'bot', id, entry, doc, lang, asked });
+        return next;
+      });
     });
   }
 
@@ -301,18 +341,67 @@ export function SupportChat({ contactEmail }: { contactEmail: string }) {
     </>
   );
 
-  function links(items: FaqLink[]) {
+  function links(items: FaqLink[], lang: Locale) {
     if (items.length === 0) return null;
     return (
-      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
         {items.map((link) => (
           <li key={link.href}>
             <Link href={link.href} onClick={() => setOpen(false)} className={linkClass}>
-              {link.label[locale]}
+              {link.label[lang]}
             </Link>
           </li>
         ))}
       </ul>
+    );
+  }
+
+  // Published content is quoted exactly as approved, set apart from Ted's own
+  // words by a rule at the side and its source underneath ("— Наръчник за
+  // начинаещи"), so a quote in the source's own voice reads as a quote.
+  function quoted(content: ReactNode, source: Record<Locale, string> | undefined, lang: Locale) {
+    if (!source) return content;
+    return (
+      <blockquote className="border-l-2 border-ink-500 pl-2.5">
+        {content}
+        <footer className="mt-0.5 text-xs text-ink-500">— {source[lang]}</footer>
+      </blockquote>
+    );
+  }
+
+  // A composed answer's parts: paragraphs, numbered steps or bullet lists,
+  // and notes (safety notes stand out with a border). Titles are Ted's own.
+  function block(b: Block, i: number, lang: Locale) {
+    if (b.kind === 'text') {
+      return (
+        <div key={i}>
+          {b.title && <p className="font-semibold">{b.title[lang]}</p>}
+          {quoted(<p>{b.text[lang]}</p>, b.quote, lang)}
+        </div>
+      );
+    }
+    if (b.kind === 'note') {
+      return (
+        <div key={i} className={clsx('rounded-lg px-2.5 py-2', b.tone === 'safety' ? 'border border-brand-600/40 bg-surface' : 'bg-sand-50')}>
+          {b.title && <p className="font-semibold">{b.title[lang]}</p>}
+          {quoted(<p>{b.text[lang]}</p>, b.quote, lang)}
+        </div>
+      );
+    }
+    const List = b.ordered ? 'ol' : 'ul';
+    return (
+      <div key={i}>
+        {b.title && <p className="font-semibold">{b.title[lang]}</p>}
+        {quoted(
+          <List className={clsx('mt-1 flex flex-col gap-1 pl-5', b.ordered ? 'list-decimal' : 'list-disc')}>
+            {b.items.map((item, j) => (
+              <li key={j}>{item[lang]}</li>
+            ))}
+          </List>,
+          b.quote,
+          lang,
+        )}
+      </div>
     );
   }
 
@@ -334,33 +423,30 @@ export function SupportChat({ contactEmail }: { contactEmail: string }) {
   }
 
   // Unmatched: say so, and the contact address only when one is set. Asked
-  // for contact: say so honestly if there is none. A documentation passage:
-  // the quoted text and a link to its page.
-  function answerBody(entry: FaqEntry | null, doc?: DocAnswer | null) {
-    if (doc) {
-      return (
-        <>
-          <p>{doc.text[locale]}</p>
-          {links([doc.link])}
-        </>
-      );
-    }
+  // for contact: say so honestly if there is none. Otherwise the FAQ answer,
+  // then the answer composed from the content (if any), then each page link
+  // once.
+  function answerBody(entry: FaqEntry | null, doc: DocAnswer | null | undefined, lang: Locale) {
+    const all = [...(entry?.links ?? []), ...(doc?.links ?? [])].filter((l, i, a) => a.findIndex((x) => x.href === l.href) === i);
     return (
-      <>
-        {entry === null ? (
+      <div className="flex flex-col gap-2">
+        {entry === null && !doc ? (
           <p>
-            {t('supportChat.noMatch')} {contactLink}
+            {lang === locale ? t('supportChat.noMatch') : NO_MATCH[lang]} {contactLink}
           </p>
-        ) : entry.answer === null ? (
+        ) : entry === null ? null : entry.answer === null ? (
           <p>{contactLink || t('supportChat.noContact')}</p>
         ) : (
           <p>
-            {answerText(entry, entry.answer[locale])}
+            {answerText(entry, entry.answer[lang])}
             {entry.offerContact && contactLink && <> {contactLink}</>}
           </p>
         )}
-        {links(entry?.links ?? [])}
-      </>
+        {doc?.heading && <p className="font-semibold">{doc.heading[lang]}</p>}
+        {doc?.text[lang] && quoted(<p>{doc.text[lang]}</p>, doc.quote, lang)}
+        {doc?.blocks.map((b, i) => block(b, i, lang))}
+        {links(all, lang)}
+      </div>
     );
   }
 
@@ -429,14 +515,17 @@ export function SupportChat({ contactEmail }: { contactEmail: string }) {
               if (m.role === 'user') {
                 const { text, lang } = userText(m);
                 return (
-                  <p key={i} lang={lang} className={userBubble}>
+                  <p key={`user-${m.id}`} data-msg={`user-${m.id}`} lang={lang} className={userBubble}>
                     {text}
                   </p>
                 );
               }
+              // The question's language while the site language is unchanged;
+              // after a switch, the site language.
+              const lang = locale === m.asked ? m.lang : locale;
               return (
-                <div key={i} className={botBubble}>
-                  {answerBody(m.entry, m.doc)}
+                <div key={`bot-${m.id}`} lang={lang === locale ? undefined : lang} className={botBubble}>
+                  {answerBody(m.entry, m.doc, lang)}
                 </div>
               );
             })}

@@ -151,18 +151,24 @@ test.describe('support chat', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openChat(page);
     await ask(page, 'How do I do the Palate Swipe?');
-    await expect(lastReply(page)).toContainText('From “Palate Swipe”:');
+    await expect(lastReply(page).locator('p').first()).toHaveText('Palate Swipe');
+    await expect(lastReply(page)).toContainText('Stand with your feet shoulder-width apart.');
+    await expect(lastReply(page)).not.toContainText('From “');
     await expect(lastReply(page).getByRole('link', { name: 'Read “Palate Swipe”' })).toHaveAttribute('href', '/practices/plazgane-po-nebtseto');
 
     // The quoted passage follows a language switch.
     await page.getByRole('button', { name: /Language: EN/ }).click();
     await page.getByRole('option', { name: 'BG' }).click();
-    await expect(lastReply(page)).toContainText('От „Плъзгане по небцето“:');
+    await expect(lastReply(page).locator('p').first()).toHaveText('Плъзгане по небцето');
+    // Quoted exactly as approved, marked with its source.
+    await expect(lastReply(page)).toContainText('Застанете с крака на ширината на раменете.');
+    await expect(lastReply(page).locator('blockquote footer').first()).toHaveText('— Страницата „Плъзгане по небцето“');
 
     await context.addCookies([{ name: 'ptd_locale', value: 'bg', url: baseURL! }]);
     await openChat(page);
     await ask(page, 'Какво е фасция?');
-    await expect(lastReply(page)).toContainText('От „Какво е фасция?“:');
+    await expect(lastReply(page).locator('p').first()).toHaveText('Какво е фасция?');
+    await expect(lastReply(page)).toContainText('Определението за фасция продължава да се развива');
     await expect(lastReply(page).getByRole('link', { name: 'Прочети „Какво е фасция?“' })).toHaveAttribute('href', '/learn/kakvo-e-fastsiya');
 
     // A health claim gets the medical disclaimer, not a quoted benefit.
@@ -183,7 +189,8 @@ test.describe('support chat', () => {
     await expect(care).toHaveAttribute('href', '/practices/start-here/kakvo-da-ochakvate#discomfort');
 
     await ask(page, 'What are thought patterns?');
-    await expect(lastReply(page)).toContainText('From “Recognizing Thought Patterns”: When emotions run high');
+    await expect(lastReply(page).locator('p').first()).toHaveText('Recognizing Thought Patterns');
+    await expect(lastReply(page)).toContainText('When emotions run high');
     await expect(lastReply(page).getByRole('link', { name: 'Read “Recognizing Thought Patterns”' })).toHaveAttribute(
       'href',
       '/practices/start-here/kakvo-da-ochakvate#mental',
@@ -192,7 +199,11 @@ test.describe('support chat', () => {
     await context.addCookies([{ name: 'ptd_locale', value: 'bg', url: baseURL! }]);
     await openChat(page);
     await ask(page, 'Какво да направя, ако усетя дискомфорт?');
-    await expect(lastReply(page)).toContainText('От „Какво да направиш, ако усетиш дискомфорт“:');
+    await expect(lastReply(page).locator('p').first()).toHaveText('Какво да направиш, ако усетиш дискомфорт');
+    // Right away, then afterwards.
+    await expect(lastReply(page)).toContainText('Веднага:');
+    await expect(lastReply(page)).toContainText('Почивка – Прекрати практиката, седни или легни удобно');
+    await expect(lastReply(page)).toContainText('След това:');
     await expect(lastReply(page).getByRole('link', { name: 'Прочети „Какво да направиш, ако усетиш дискомфорт“' })).toHaveAttribute(
       'href',
       '/practices/start-here/kakvo-da-ochakvate#discomfort',
@@ -201,6 +212,80 @@ test.describe('support chat', () => {
     await expect(lastReply(page)).toContainText('потърси спешна медицинска помощ (112)');
     await lastReply(page).getByRole('link', { name: 'Какво да направиш, ако усетиш дискомфорт' }).click();
     await expect(page).toHaveURL(`${baseURL}/practices/start-here/kakvo-da-ochakvate#discomfort`);
+  });
+
+  // The mandatory acceptance question: the sequence — 1. now Start Here (its
+  // six steps), 2. then Body Scan #1 (with its steps and the guide's rule),
+  // 3. later the next practices — with the pages as links.
+  test('answers the beginner question with the sequence, in both languages', async ({ page, context, baseURL }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openChat(page);
+    await ask(page, 'I’m a complete beginner. Where should I start with KUKO WAY, and what should I actually do first?');
+    const reply = lastReply(page);
+    await expect(reply.locator('p').first()).toHaveText(
+      'Begin with Start Here – that’s the beginner’s path. Then do your first practice, “Body Scan #1”, and after it move on to the next practices.',
+    );
+    await expect(reply).toContainText('1. Now – go through Start Here (6 short steps):');
+    await expect(reply.locator('ol').first().locator('li')).toHaveCount(6);
+    await expect(reply).toContainText('2. Then – your first practice, “Body Scan #1”:');
+    await expect(reply).toContainText('Sit, stand, or lie down comfortably.');
+    await expect(reply).toContainText('If you experience pain, nausea, dizziness or unusual sweating, stop the practice.');
+    await expect(reply).toContainText('3. Later – the next practices:');
+    await expect(reply).toContainText('The first three — Palate Swipe, Totally Twisted, and Antigravity');
+    await expect(reply.getByRole('link', { name: 'Open “Start Here”' })).toHaveAttribute('href', '/practices/start-here');
+    await expect(reply.getByRole('link', { name: 'Open “Body Scan #1”' })).toHaveAttribute('href', '/practices/body-scan-1');
+
+    await context.addCookies([{ name: 'ptd_locale', value: 'bg', url: baseURL! }]);
+    await openChat(page);
+    await ask(page, 'Напълно начинаещ съм. Откъде да започна с KUKO WAY и какво точно трябва да направя първо?');
+    const bg = lastReply(page);
+    await expect(bg.locator('p').first()).toHaveText(
+      'Започни от „Започни тук“ – там е пътят за начинаещи. После направи първата практика, „Сканиране на тялото #1“, а след нея продължи със следващите практики.',
+    );
+    await expect(bg).toContainText('1. Сега – мини през „Започни тук“ (6 кратки стъпки):');
+    // The practice's own approved wording, quoted and attributed.
+    await expect(bg).toContainText('Седнете, застанете или легнете удобно.');
+    await expect(bg.locator('blockquote footer', { hasText: 'Страницата „Сканиране на тялото #1“' }).first()).toBeVisible();
+    await expect(bg).toContainText('При болка, гадене, замайване или необичайно изпотяване прекрати практиката.');
+    await expect(bg.getByRole('link', { name: 'Отвори „Започни тук“' })).toHaveAttribute('href', '/practices/start-here');
+  });
+
+  test('follows up on the practice being discussed', async ({ page }) => {
+    await openChat(page);
+    await ask(page, 'Tell me about Antigravity');
+    await expect(lastReply(page).locator('p').first()).toHaveText('Antigravity');
+    await ask(page, 'How do I do it?');
+    await expect(lastReply(page)).toContainText('Stand with your feet shoulder-width apart.');
+    await expect(lastReply(page).getByRole('link', { name: 'Read “Antigravity”' })).toHaveAttribute('href', '/practices/antigravitatsiya');
+  });
+
+  test('answers in the language of the question', async ({ page }) => {
+    await openChat(page);
+    await ask(page, 'Какво е фасция?');
+    await expect(lastReply(page)).toContainText('Определението за фасция продължава да се развива');
+    await expect(lastReply(page)).toHaveAttribute('lang', 'bg');
+  });
+
+  test('leads safety answers with the practitioner’s guide, without repeating it', async ({ page }) => {
+    await openChat(page);
+    await ask(page, 'I feel nauseous during the practice, what should I do?');
+    const reply = lastReply(page);
+    // The guide's instruction is the answer, then the care steps in order.
+    await expect(reply.locator('p').first()).toHaveText(
+      'If you experience pain, nausea, dizziness or unusual sweating, stop the practice. If the symptoms persist or get worse, seek medical evaluation.',
+    );
+    await expect(reply).toContainText('Right away:');
+    await expect(reply).toContainText('Rest – Stop the practice, sit or lie down comfortably');
+    await expect(reply).toContainText('Afterwards:');
+    // Said once: the handbook's "If you feel nausea, stop the practice." adds nothing new.
+    await expect(reply).not.toContainText('If you feel nausea, stop the practice.');
+    await expect(reply).toContainText('(112)');
+  });
+
+  test('says honestly when the site has no answer', async ({ page }) => {
+    await openChat(page);
+    await ask(page, 'Do you have a mobile app?');
+    await expect(lastReply(page)).toContainText('not sure I understood');
   });
 
   test('uses readable, relative internal links', async ({ page, baseURL }) => {
