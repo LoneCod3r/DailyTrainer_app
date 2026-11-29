@@ -389,18 +389,31 @@ export function chapterAnswer(sectionId: string): DocAnswer {
   return answer({ id: `chapter:${sectionId}`, source: `content/start-here.ts › ${sectionId}`, heading: title, text: lead, quote: leadQuote, link: { href, label: PHRASES.read(title) }, entity: `chapter:${sectionId}` }, blocks);
 }
 
-// What to expect: the practitioner's guide's own answer — changes you may
-// notice and individual responses — with its rule for when to stop.
+// What to expect, from the practitioner's guide. Its three sections — the
+// body, the thoughts, the emotions — each have a topic that says what may come
+// up (`lead`) and, for the body and the emotions, the guide's rule for when to
+// stop (`safety`). Everything is quoted whole, sentence by sentence.
+export type ExpectAspect = 'physical' | 'mental' | 'emotional';
+const ASPECTS: Record<ExpectAspect, { lead: string; safety?: string }> = {
+  physical: { lead: 'Individual Body Responses', safety: 'Paying Attention to Your Body’s Signals' },
+  mental: { lead: 'From Tension to Clarity' },
+  emotional: { lead: 'Space for the Experience', safety: 'Support When You Need It' },
+};
+const guideSection = (id: string) => getPractitionerGuide().find((s) => s.id === id)!;
+const sectionLink = (id: string): Link => ({ href: `${WHAT_TO_EXPECT_HREF}#${id}`, label: PHRASES.read(both(guideSection(id).title)) });
+
+// "What might I experience during my first practices?": the guide's own
+// answer (changes you may notice), what may come up in the body, the thoughts
+// and the emotions — a sentence each — and its rule for when to stop.
 export function expectAnswer(): DocAnswer {
-  const guide = getPractitionerGuide();
-  const intro = guide.find((g) => g.id === 'introduction')!;
-  const responses = guideItem('physical', 'Individual Body Responses');
+  const intro = guideSection('introduction');
   const rule = signals();
   const handbook = getHandbookSections().find((x) => x.id === 'what-to-expect')!;
+  const leads = (Object.keys(ASPECTS) as ExpectAspect[]).map((id) => ({ id, section: guideSection(id), item: guideItem(id, ASPECTS[id].lead) }));
   return answer(
     {
       id: 'expect',
-      source: 'content/practitioner-guide.ts › introduction, physical',
+      source: 'content/practitioner-guide.ts › introduction, physical, mental, emotional',
       heading: both(intro.title),
       text: both(intro.paragraphs![1]),
       quote: SOURCES.guide,
@@ -408,11 +421,56 @@ export function expectAnswer(): DocAnswer {
       entity: 'chapter:what-to-expect',
     },
     [
-      { kind: 'text', title: responses.title, text: responses.text, quote: SOURCES.guide },
+      { kind: 'list', ordered: false, items: leads.map((l) => item(both(l.section.title), firstSentences(l.item.text, 1))), quote: SOURCES.guide },
       { kind: 'note', tone: 'safety', title: PHRASES.safetyGuide, text: rule.text, quote: SOURCES.guide },
     ],
-    [discomfortLink, { href: handbookSectionHref(handbook), label: PHRASES.read(both(handbook.title)) }],
-    [responses.chunk.id, rule.chunk.id],
+    [...leads.map((l) => sectionLink(l.id)), discomfortLink, { href: handbookSectionHref(handbook), label: PHRASES.read(both(handbook.title)) }],
+    [...leads.map((l) => l.item.chunk.id), rule.chunk.id],
+  );
+}
+
+// One of the three ("What physical sensations might I notice?", „А
+// психически?“): under the section's title, what may come up (two sentences),
+// the section's other topics (a sentence each), and its rule for when to stop.
+// For the body, the rule is the guide's: practise without pushing through
+// pain, and stop at pain, nausea, dizziness or unusual sweating.
+export function aspectAnswer(id: ExpectAspect): DocAnswer {
+  const section = guideSection(id);
+  const { lead: leadTitle, safety: safetyTitle } = ASPECTS[id];
+  const lead = guideItem(id, leadTitle);
+  const ids = [lead.chunk.id];
+  const blocks: Block[] = [];
+  let safety: Block | null = null;
+  if (id === 'physical') {
+    const limits = guideItem('physical', 'Respecting Your Own Limits');
+    const rule = signals();
+    safety = { kind: 'note', tone: 'safety', title: PHRASES.safetyGuide, text: join([lastSentence(limits.text), rule.text]), quote: SOURCES.guide };
+    ids.push(limits.chunk.id, rule.chunk.id);
+  } else if (safetyTitle) {
+    const s = guideItem(id, safetyTitle);
+    safety = { kind: 'note', tone: 'safety', title: s.title, text: s.text, quote: SOURCES.guide };
+    ids.push(s.chunk.id);
+  }
+  const shown = new Set([leadTitle, safetyTitle, id === 'physical' ? 'Respecting Your Own Limits' : '']);
+  const others = (section.topics ?? []).map((t) => guideItem(id, localize(t.title, 'en').value)).filter((t) => !shown.has(t.title.en));
+  const budget = MAX_SENTENCES - sentenceCount(lead.text) - (safety ? blockSentences(safety) : 0);
+  const items = others.slice(0, Math.max(0, budget)).map((t) => item(t.title, firstSentences(t.text, 1)));
+  if (items.length) blocks.push({ kind: 'list', ordered: false, items, quote: SOURCES.guide });
+  ids.push(...others.slice(0, items.length).map((t) => t.chunk.id));
+  if (safety) blocks.push(safety);
+  return answer(
+    {
+      id: `expect:${id}`,
+      source: `content/practitioner-guide.ts › ${id}`,
+      heading: both(section.title),
+      text: lead.text,
+      quote: SOURCES.guide,
+      link: sectionLink(id),
+      entity: 'chapter:what-to-expect',
+    },
+    blocks,
+    [discomfortLink],
+    ids,
   );
 }
 

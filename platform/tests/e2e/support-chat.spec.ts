@@ -251,6 +251,28 @@ test.describe('support chat', () => {
     await expect(bg.getByRole('link', { name: 'Отвори „Сканиране на тялото #1“' })).toHaveAttribute('href', '/practices/body-scan-1');
   });
 
+  // The conversation from manual testing: what you may feel in general, then
+  // emotionally, physically and mentally — each from the practitioner's guide.
+  test('answers what you may feel — in general, emotionally, physically, mentally — in one conversation', async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: 'ptd_locale', value: 'bg', url: baseURL! }]);
+    await openChat(page);
+    await ask(page, 'Напълно начинаещ съм. Откъде да започна с KUKO WAY?');
+    await expect(lastReply(page).getByRole('link', { name: 'Отвори „Започни тук“' })).toBeVisible();
+    await ask(page, 'А какво точно мога да усетя по време на първите практики?');
+    await expect(lastReply(page)).toContainText('С включването на практиките в ежедневието е възможно да забележиш промени');
+    await expect(lastReply(page)).toContainText('Какво може да се промени в мислите ти');
+    await expect(lastReply(page)).not.toContainText('Започни от „Започни тук“');
+    await ask(page, 'А нормално ли е да изпитвам тъга или да се разплача?');
+    await expect(lastReply(page)).toContainText('По време на практика е възможно да се появят радост, тъга, раздразнение, сълзи или спомени.');
+    await ask(page, 'А какво мога да усетя физически?');
+    await expect(lastReply(page).locator('p').first()).toHaveText('Какво може да усетиш в тялото си');
+    await expect(lastReply(page)).toContainText('Възможни са усещания за топлина или хлад');
+    await expect(lastReply(page)).toContainText('При болка, гадене, замайване или необичайно изпотяване прекрати практиката.');
+    await expect(lastReply(page).locator('blockquote footer', { hasText: 'Ръководство за практикуващи' }).first()).toBeVisible();
+    await ask(page, 'А психически какво мога да преживея?');
+    await expect(lastReply(page).locator('p').first()).toHaveText('Какво може да се промени в мислите ти');
+  });
+
   test('answers what to expect with the practitioner’s guide, not the beginner path', async ({ page }) => {
     await openChat(page);
     await ask(page, 'What should I expect during my first practices?');

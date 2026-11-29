@@ -414,3 +414,174 @@ describe('free and private', () => {
     expect(chat).not.toMatch(/^import \{[^}]*\} from '@\/modules\/support\/(retrieval|ted\/(knowledge|search|compose|inventory))';/m);
   });
 });
+
+// ---------------------------------------------------------------------------
+// What to expect — in general, in the body, the thoughts and the emotions —
+// answered from the practitioner's guide, in a conversation and on its own.
+
+describe('what you may experience (practitioner’s guide)', () => {
+  const guide = getPractitionerGuide();
+  const section = (id: string) => guide.find((s) => s.id === id)!;
+  const topic = (id: string, titleEn: string, lang: 'bg' | 'en') => localize(section(id).topics!.find((t) => localize(t.title, 'en').value === titleEn)!.text, lang).value;
+  const firstOf = (text: string) => text.split(/(?<=[.!?])\s+/)[0];
+  const title = (id: string, lang: 'bg' | 'en') => localize(section(id).title, lang).value;
+  const run = (turns: string[]) => {
+    let ctx: TedContext | undefined;
+    return turns.map((t) => {
+      const a = answerQuestion(t, ctx);
+      ctx = a.context ?? ctx;
+      return a;
+    });
+  };
+  const checkShape = (doc: DocAnswer) => {
+    expect(answerSentences(doc)).toBeLessThanOrEqual(MAX_SENTENCES);
+    expect(doc.quote?.en).toBe('Practitioner’s guide');
+    for (const b of doc.blocks) if (b.kind !== 'text' || b.quote) expect(b.quote?.en ?? 'own', JSON.stringify(b.title)).not.toBe('own');
+  };
+
+  // The four Bulgarian turns reported from manual testing, in one conversation.
+  it('bg conversation: beginner → what I may feel → sadness → physically → mentally', () => {
+    const [start, general, sad, physical, mental] = run([
+      'Напълно начинаещ съм. Откъде да започна с KUKO WAY?',
+      'А какво точно мога да усетя по време на първите практики?',
+      'А нормално ли е да изпитвам тъга или да се разплача?',
+      'А какво мога да усетя физически?',
+      'А психически какво мога да преживея?',
+    ]);
+    expect(start.doc?.passageId).toBe('beginner');
+
+    // General: the guide's answer and all three sides — not the beginner route.
+    const g = general.doc!;
+    expect(g.passageId).toBe('expect');
+    expect(g.text.bg).toBe(localize(section('introduction').paragraphs![1], 'bg').value);
+    const gText = textOf(g, 'bg');
+    expect(gText).not.toContain('Започни от „Започни тук“');
+    for (const [id, lead] of [['physical', 'Individual Body Responses'], ['mental', 'From Tension to Clarity'], ['emotional', 'Space for the Experience']]) {
+      expect(gText).toContain(title(id, 'bg'));
+      expect(gText).toContain(firstOf(topic(id, lead, 'bg')));
+    }
+    expect(gText).toContain(SIGNALS('bg'));
+    checkShape(g);
+
+    // Sadness: still the emotional section, with its rule and the 112 note.
+    const s = sad.doc!;
+    expect(s.passageId).toBe('guide:emotional:1');
+    expect(s.text.bg).toBe(topic('emotional', 'Space for the Experience', 'bg'));
+    expect(textOf(s, 'bg')).toContain(topic('emotional', 'Support When You Need It', 'bg'));
+    expect(textOf(s, 'bg')).toContain('112');
+    expect(answerSentences(s)).toBeLessThanOrEqual(MAX_SENTENCES);
+
+    // Physically: the body section, answered first, with its safety rule.
+    const p = physical.doc!;
+    expect(p.passageId).toBe('expect:physical');
+    expect(p.heading?.bg).toBe(title('physical', 'bg'));
+    expect(p.text.bg).toBe(topic('physical', 'Individual Body Responses', 'bg'));
+    expect(textOf(p, 'bg')).toContain(SIGNALS('bg'));
+    expect(textOf(p, 'bg')).toContain('Практикувай без да преминаваш през болка или да насилваш движението.');
+    expect(p.blocks.some((b) => b.kind === 'note' && b.tone === 'safety')).toBe(true);
+    expect(p.link.href).toBe('/practices/start-here/kakvo-da-ochakvate#physical');
+    checkShape(p);
+
+    // Mentally: the thoughts section.
+    const m = mental.doc!;
+    expect(m.passageId).toBe('expect:mental');
+    expect(m.heading?.bg).toBe(title('mental', 'bg'));
+    expect(m.text.bg).toBe(topic('mental', 'From Tension to Clarity', 'bg'));
+    expect(m.link.href).toBe('/practices/start-here/kakvo-da-ochakvate#mental');
+    checkShape(m);
+  });
+
+  it('en conversation: first practices → physical sensations → mentally → sad or cry → emotionally', () => {
+    const [general, physical, mental, sad, emotional] = run([
+      'What might I experience during my first practices?',
+      'What physical sensations might I notice?',
+      'What about mentally?',
+      'Is it normal to feel sad or cry?',
+      'What about emotionally?',
+    ]);
+    expect(general.doc?.passageId).toBe('expect');
+    expect(textOf(general.doc!, 'en')).not.toContain('Begin with Start Here');
+    expect(textOf(general.doc!, 'en')).toContain(firstOf(topic('mental', 'From Tension to Clarity', 'en')));
+    expect(physical.doc?.passageId).toBe('expect:physical');
+    expect(physical.doc!.text.en).toBe(topic('physical', 'Individual Body Responses', 'en'));
+    expect(textOf(physical.doc!, 'en')).toContain(SIGNALS('en'));
+    expect(mental.doc?.passageId).toBe('expect:mental');
+    expect(mental.doc!.heading?.en).toBe(title('mental', 'en'));
+    expect(sad.doc?.passageId).toBe('guide:emotional:1');
+    expect(emotional.doc?.passageId).toBe('expect:emotional');
+    expect(emotional.doc!.text.en).toBe(topic('emotional', 'Space for the Experience', 'en'));
+    expect(textOf(emotional.doc!, 'en')).toContain(topic('emotional', 'Support When You Need It', 'en'));
+    for (const a of [general, physical, mental, sad, emotional]) expect(answerSentences(a.doc!)).toBeLessThanOrEqual(MAX_SENTENCES);
+  });
+
+  it.each([
+    ['bg', 'Какво мога да усетя физически?', 'physical'],
+    ['bg', 'А психически какво мога да преживея?', 'mental'],
+    ['bg', 'Какво може да се промени в мислите ми?', 'mental'],
+    ['bg', 'Какво мога да усетя по време на първите практики?', 'general'],
+    ['en', 'What physical sensations might I notice?', 'physical'],
+    ['en', 'What might I feel mentally during the practice?', 'mental'],
+    ['en', 'What might I experience during my first practices?', 'general'],
+  ] as const)('%s, first message: %s → %s', (lang, question, side) => {
+    const doc = answerQuestion(question).doc!;
+    expect(doc.passageId).toBe(side === 'general' ? 'expect' : `expect:${side}`);
+    expect(doc.text[lang].length).toBeGreaterThan(40);
+    checkShape(doc);
+  });
+
+  it('a short follow-up takes its side from the conversation, and a new topic is not bent into it', () => {
+    const [, body] = run(['What might I experience during my first practices?', 'А в тялото?']);
+    expect(body.doc?.passageId).toBe('expect:physical');
+    const [, practice] = run(['What physical sensations might I notice?', 'How do I do the Palate Swipe?']);
+    expect(practice.doc?.link.href).toBe('/practices/plazgane-po-nebtseto');
+    const [, register] = run(['А какво мога да усетя физически?', 'Как да се регистрирам?']);
+    expect(register.entry?.id).toBe('register');
+    const [, dizzy] = run(['What about mentally?', 'I feel dizzy']);
+    expect(dizzy.doc?.passageId).not.toMatch(/^expect/);
+    expect(textOf(dizzy.doc!, 'en')).toContain(SIGNALS('en').split(/(?<=\.)\s/)[0]);
+  });
+
+  it.each([
+    'My body feels stiff, what can help?',
+    'Will my body change?',
+    'How do I change my email?',
+    'Как да сменя паролата си?',
+    'What should I expect from the Pullover?',
+    'What should I feel during Antigravity?',
+    'Какво ще усетя след Пулоувър?',
+    'Do I need a physical therapist?',
+    'Tell me about the body scan',
+    'What is fascia?',
+    'Can I practise seated?',
+    'What happens after I register?',
+  ])('%s — not the what-to-expect answer', (question) => {
+    const a = answerQuestion(question);
+    expect(a.doc?.passageId ?? '').not.toMatch(/^expect/);
+  });
+
+  it.each([
+    ['en', 'I’m a complete beginner. Where should I start with KUKO WAY, and what should I actually do first?'],
+    ['bg', 'Напълно начинаещ съм. Откъде да започна с KUKO WAY и какво точно трябва да направя първо?'],
+    ['en', 'How do I get started?'],
+    ['bg', 'Как да започна?'],
+  ] as const)('%s beginner question still starts with Start Here: %s', (_lang, question) => {
+    const a = answerQuestion(question);
+    expect(a.doc?.passageId).toBe('beginner');
+    expect(a.doc!.links[0].href).toBe('/practices/start-here');
+  });
+
+  it.each([
+    ['en', 'It hurts during the maneuver', 'guide:physical:3'],
+    ['bg', 'Гади ми се', 'guide:physical:3'],
+    ['en', 'I feel dizzy', 'guide:physical:3'],
+  ] as const)('%s symptom still gets the safety answer: %s', (lang, question, passage) => {
+    const doc = answerQuestion(question).doc!;
+    expect(doc.passageId).toBe(passage);
+    expect(doc.text[lang]).toBe(SIGNALS(lang));
+  });
+
+  it('an emergency still gets the 112 note', () => {
+    const doc = answerQuestion('I have chest pain and trouble breathing').doc!;
+    expect(textOf(doc, 'en')).toContain(WARNING('en'));
+  });
+});

@@ -159,3 +159,43 @@ export function requestedLanguage(question: string): 'bg' | 'en' | null {
   if (has(n, ['in bulgarian', 'на български', 'bulgarian please', 'на бг'])) return 'bg';
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// What to expect
+
+// "What might I experience during my first practices?", "What physical
+// sensations might I notice?", „А психически какво мога да преживея?“: the
+// question asks what may be felt or experienced (not what to do about a
+// symptom, which the symptoms above answer), either about practising or about
+// one side of it — the body, the thoughts, the emotions. A bare side ("What
+// about mentally?", „А физически?“) only as a short follow-up.
+export type ExpectQuestion = 'general' | 'physical' | 'mental' | 'emotional';
+
+// "Expect" says it on its own; "feel", "notice", „усетя“ only about practising
+// or one of the three sides.
+const EXPECT_STRONG = ['expect', 'очаква', 'what will i feel', 'what might i feel', 'what may i feel', 'какво ще усетя', 'какво може да усетя', 'какво мога да усетя'];
+const EXPERIENCE = [
+  'experienc', 'feel', 'notice', 'sensation', 'sense',
+  'усетя', 'усетиш', 'усети', 'усещ', 'почувств', 'преживе', 'преживя', 'изпитам', 'изпитвам', 'изпитваш', 'забележ', 'появ',
+];
+// "Change" and "happen" only about the thoughts or the emotions ("What may
+// change in my thoughts?"): "Will my body change?" asks about something else.
+const CHANGE = ['change', 'happen', 'промен', 'случ'];
+const PRACTISING_TIME = ['practice', 'practise', 'practising', 'practicing', 'maneuver', 'session', 'first', 'during', 'while', 'практик', 'маневр', 'първ', 'по време', 'докато'];
+const SIDES: Record<Exclude<ExpectQuestion, 'general'>, string[]> = {
+  physical: ['physical', 'bodily', 'body', 'физическ', 'тялото', 'тяло ', 'телесн'],
+  mental: ['mental', 'mind', 'thought', 'thinking', 'психическ', 'психика', 'мисл', 'умствен'],
+  emotional: ['emotional', 'emotionally', 'емоционалн'],
+};
+
+export function expectQuestion(question: string, specificTerms: number): ExpectQuestion | null {
+  const n = applySynonyms(question);
+  const sides = (Object.keys(SIDES) as (keyof typeof SIDES)[]).filter((s) => has(n, SIDES[s]));
+  // One side, or all of them.
+  const side: ExpectQuestion | null = sides.length === 1 ? sides[0] : sides.length > 1 ? 'general' : null;
+  const experience = has(n, EXPERIENCE) || ((side === 'mental' || side === 'emotional') && has(n, CHANGE));
+  if (has(n, EXPECT_STRONG) || (experience && (side || has(n, PRACTISING_TIME)))) return side ?? 'general';
+  // "What about mentally?" / „А физически?“: the side alone, continuing.
+  if (side && side !== 'general' && specificTerms <= 1 && has(n, CONTINUATION)) return side;
+  return null;
+}

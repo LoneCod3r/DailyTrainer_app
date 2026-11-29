@@ -19,9 +19,11 @@ import { getAllPractices } from '@/modules/kuko-way/service';
 import { CHUNKS, SITE_PAGES, both, type Chunk } from './ted/knowledge';
 import {
   GUIDE,
+  aspectAnswer,
   beginnerAnswer,
   chapterAnswer,
   compareAnswer,
+  expectAnswer,
   noMoreAnswer,
   clarifyAnswer,
   PHRASES,
@@ -38,7 +40,7 @@ import {
   type DocAnswer as ComposedAnswer,
   type PracticeFocus,
 } from './ted/compose';
-import { asksWhatToDo, detectConcepts, detectIntent, isFollowUp, requestedLanguage, type Concept, type Intent } from './ted/intent';
+import { asksWhatToDo, detectConcepts, detectIntent, expectQuestion, isFollowUp, requestedLanguage, type Concept, type Intent } from './ted/intent';
 import { GENERIC, entityById, findEntities, rank, searchReliable, unknownTerms, type Entity, type Hit as RankedHit } from './ted/search';
 import { applySynonyms, termsOf, type Lang, type Text } from './ted/text';
 import { DOC_OVERRIDABLE_IDS, FAQ, matchFaq, type FaqEntry } from './faq';
@@ -429,6 +431,24 @@ const EXPECT_WORDS = ['expect', 'what will i feel', 'what might i feel', 'what m
 // Supporting KUKO WAY: the Support Us page, not the contact answer.
   if (hasAny(question, SUPPORT_US) && !hasAny(question, ['contact', 'свърж', 'email', 'имейл'])) {
     return done(pageAnswer(SITE_PAGES.find((p) => p.id === 'support-us')!), null);
+  }
+
+  // What to expect — in general, in the body, the thoughts or the emotions —
+  // is the practitioner's guide, not the beginner's path ("first practices"
+  // is about what you may feel, not where to start). Not for a named practice
+  // or one being discussed, a symptom (the safety answers), a request for help
+  // or steps ("My body feels stiff, what can help?"), or a health claim.
+  const expecting = expectQuestion(question, specificCount);
+  if (
+    expecting &&
+    intent === 'general' &&
+    (!entry || OVERRIDABLE.has(entry.id)) &&
+    !exact.length &&
+    followed?.kind !== 'practice' &&
+    !concepts.some((c) => SYMPTOMS.includes(c)) &&
+    !isHealthClaim(question)
+  ) {
+    return done(expecting === 'general' ? expectAnswer() : aspectAnswer(expecting), null);
   }
 
   const beginnerWord = / beginner | начинаещи /u.test(applySynonyms(question));
