@@ -133,6 +133,7 @@ test.describe('Practices — Free Videos', () => {
       'nLJyEGIcNNs',
       'b7d2vLduuZc',
       'O6glEQHMW-w',
+      '6YSUbMJENTY',
     ];
     for (const id of expectedIds) {
       await expect(page.locator(`img[src*="img.youtube.com/vi/${id}/"]`)).toHaveCount(1);
@@ -144,6 +145,24 @@ test.describe('Practices — Free Videos', () => {
     const srcs = await thumbs.evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src') ?? ''));
     expect(srcs.map((src) => src.split('/vi/')[1].split('/')[0])).toEqual(expectedIds);
   });
+
+  const FASCIA_TITLES = {
+    bg: 'Тайната на фасцията, която ще преобрази тялото ти завинаги (99% не я знаят)',
+    en: "The Secret of Fascia That Will Transform Your Body Forever (99% Don't Know It)",
+  } as const;
+
+  for (const locale of ['bg', 'en'] as const) {
+    test(`shows the video title in the selected language (${locale})`, async ({ page, context, baseURL }) => {
+      await context.addCookies([{ name: 'ptd_locale', value: locale, url: baseURL! }]);
+      await page.goto('/practices/free-videos');
+
+      const other = locale === 'bg' ? 'en' : 'bg';
+      const main = page.getByRole('main');
+      await expect(main.getByRole('heading', { name: FASCIA_TITLES[locale], exact: true })).toBeVisible();
+      await expect(main.getByText(FASCIA_TITLES[other], { exact: true })).toHaveCount(0);
+      await expect(main.locator('img[src*="img.youtube.com/vi/6YSUbMJENTY/"]')).toHaveAttribute('alt', FASCIA_TITLES[locale]);
+    });
+  }
 
   test('is reachable from the Practices submenu', async ({ page }) => {
     await page.goto('/');

@@ -87,4 +87,13 @@ export const freeVideos: FreeVideo[] = [
       en: 'How to Fully "RESET" Your Body (Easy Routine)',
     },
   },
+  {
+    id: 'secret-of-fascia',
+    youtubeId: '6YSUbMJENTY',
+    order: 10,
+    title: {
+      bg: 'Тайната на фасцията, която ще преобрази тялото ти завинаги (99% не я знаят)',
+      en: "The Secret of Fascia That Will Transform Your Body Forever (99% Don't Know It)",
+    },
+  },
 ];
