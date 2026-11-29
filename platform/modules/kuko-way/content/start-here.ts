@@ -4,6 +4,14 @@ import type { StartHereSection } from '../types';
 // начинаещи по фасциални маневри") and its approved English counterpart,
 // KUKO_WAY_Fascial_Maneuvers_EN.docx. Do not paraphrase or invent — this is
 // the approved bilingual source.
+//
+// Editorial exception (29.11.2026): the client's practitioner's guide
+// (content/practitioner-guide.ts) is the newer, authoritative source where
+// the two differ. Four safety sentences were aligned with it — dizziness
+// in "Tips for Getting Started" and in "What to Expect", pain in "What to
+// Expect", and nausea in "Tips for Getting Started" (one sentence appended
+// to the body-scan bullet): stop the practice, don't continue through pain.
+// Nothing else in the handbook was changed.
 export const startHereSections: StartHereSection[] = [
   {
     id: 'intro',
@@ -423,13 +431,13 @@ export const startHereSections: StartHereSection[] = [
       },
       {
         list: 'bullet',
-        bg: 'Ако почувствате замайване, спрете. Седнете или легнете безопасно и изчакайте усещането да отмине. Не продължавайте, ако се чувствате нестабилни.',
-        en: 'If you feel dizzy, stop. Sit or lie down safely and wait for the sensation to pass. Do not continue if you feel unstable.',
+        bg: 'Ако почувствате замайване, прекратете практиката. Седнете или легнете безопасно и изчакайте усещането да отмине.',
+        en: 'If you feel dizzy, stop the practice. Sit or lie down safely and wait for the sensation to pass.',
       },
       {
         list: 'bullet',
-        bg: 'Докато ходите между движенията, сканирайте тялото. Чувствате ли се по-леко? Има ли разлика между ляво и дясно? Има ли гадене, енергия, топлина, промяна в дишането?',
-        en: 'While walking between movements, scan your body. Do you feel lighter? Is there a difference between the left and right sides? Is there nausea, energy, warmth, or a change in breathing?',
+        bg: 'Докато ходите между движенията, сканирайте тялото. Чувствате ли се по-леко? Има ли разлика между ляво и дясно? Има ли гадене, енергия, топлина, промяна в дишането? При гадене прекратете практиката.',
+        en: 'While walking between movements, scan your body. Do you feel lighter? Is there a difference between the left and right sides? Is there nausea, energy, warmth, or a change in breathing? If you feel nausea, stop the practice.',
       },
       {
         list: 'bullet',
@@ -454,8 +462,8 @@ export const startHereSections: StartHereSection[] = [
         title: { bg: 'По време на практиката', en: 'During the Practice' },
         paragraphs: [
           {
-            bg: 'Някои хора могат да усетят замайване или ускорен пулс. Ако се чувствате нестабилни или имате усещане, че ще припаднете, спрете, седнете и изчакайте тялото да се успокои.',
-            en: 'Some people may experience dizziness or an increased heart rate. If you feel unstable or feel as though you may faint, stop, sit down, and wait for your body to settle.',
+            bg: 'Някои хора могат да усетят ускорен пулс. При замайване, нестабилност или усещане, че ще припаднете, прекратете практиката, седнете или легнете безопасно и изчакайте тялото да се успокои.',
+            en: 'Some people may experience an increased heart rate. If you feel dizzy, unstable, or as though you may faint, stop the practice, sit or lie down safely, and wait for your body to settle.',
           },
           {
             bg: 'Понякога ставите издават звук при движение. Други възможни реакции са изпотяване, сърбеж, газове, оригване или емоционална реакция. Това може да се дължи на промяна в движението, дишането, вниманието и напрежението.',
@@ -466,8 +474,8 @@ export const startHereSections: StartHereSection[] = [
             en: 'The original text also connects fascia with emotional experiences. Regardless of interpretation, if a strong emotion arises during movement, give yourself time to observe it without forcing yourself.',
           },
           {
-            bg: 'Ако усетите остро прищипване, разкъсваща болка, изтръпване или нова силна болка, спрете маневрата и променете позицията. Ако симптомът не отшумява или е тревожен, потърсете медицинска оценка.',
-            en: 'If you experience a sharp pinching sensation, tearing pain, numbness, or new severe pain, stop the maneuver and change position. If the symptom does not subside or is concerning, seek medical evaluation.',
+            bg: 'Ако усетите болка — например остро прищипване, разкъсваща болка или нова силна болка — или изтръпване, прекратете практиката. Не продължавайте през болка. Ако симптомът не отшумява или е тревожен, потърсете медицинска оценка.',
+            en: 'If you experience pain — such as a sharp pinching sensation, tearing pain, or new severe pain — or numbness, stop the practice. Do not continue through pain. If the symptom does not subside or is concerning, seek medical evaluation.',
           },
         ],
       },

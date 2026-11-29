@@ -90,6 +90,8 @@ export interface PracticeSection {
 export interface GuideTopic {
   title: LocalizedText;
   text: LocalizedText;
+  // A phrase inside `text` (in both languages) shown as a link to a page.
+  link?: { text: LocalizedText; href: string };
 }
 
 export type PractitionerGuideSectionId = 'introduction' | 'physical' | 'mental' | 'emotional' | 'discomfort';

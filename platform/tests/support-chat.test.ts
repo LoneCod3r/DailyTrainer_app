@@ -680,6 +680,14 @@ describe('FAQ content', () => {
       'If you experience severe chest pain, difficulty breathing, fainting or sudden neurological symptoms, seek emergency medical help (112).',
     );
     expect(hrefs('medical')).toEqual(['/practices/start-here/kakvo-da-ochakvate#discomfort']);
+    // Dizziness and pain stop the practice, as in the practitioner's guide —
+    // never just the maneuver.
+    expect(entry('medical').answer!.bg).toContain('почувстваш замайване, прекрати практиката');
+    expect(entry('medical').answer!.bg).toContain('или при изтръпване прекрати практиката');
+    expect(entry('medical').answer!.en).toContain('If you feel dizzy during a practice, stop the practice');
+    expect(entry('medical').answer!.en).toContain('or numbness, stop the practice');
+    expect(entry('medical').answer!.bg).not.toContain('маневрата');
+    expect(entry('medical').answer!.en).not.toMatch(/stop the maneuver/);
     expect(entry('medical').links[0].label).toEqual({
       bg: 'Какво да направиш, ако усетиш дискомфорт',
       en: 'What to do if you experience discomfort',

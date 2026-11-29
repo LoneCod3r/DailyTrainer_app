@@ -6,7 +6,9 @@ import type { PractitionerGuideSection } from '../types';
 // (/practices/start-here/kakvo-da-ochakvate) above the handbook chapter.
 //   • bg — the PDF's text word for word (the PDF is the authoritative
 //     original). Only its print layout is left out: the running header
-//     „ФАСЦИАЛНИ МАНЕВРИ“ and the page numbers.
+//     „ФАСЦИАЛНИ МАНЕВРИ“ and the page numbers. One editorial change
+//     (29.11.2026): the practice the PDF calls „Орган ресет“ is named as on
+//     the site, „Рестарт на органите“, and links to its page.
 //   • en — the reference translation in
 //     Expectations/KUKO_WAY_what-to-expect_EN.md, same wording (with the
 //     site's typographic quotes and apostrophes).
@@ -201,9 +203,10 @@ export const practitionerGuide: PractitionerGuideSection[] = [
       {
         title: { bg: 'По-лека практика', en: 'Gentler Practice' },
         text: {
-          bg: 'След отшумяване на дискомфорта опитай седнали маневри или „Орган ресет“, ако са подходящи за теб.',
+          bg: 'След отшумяване на дискомфорта опитай седнали маневри или „Рестарт на органите“, ако са подходящи за теб.',
           en: 'Once the discomfort has passed, try seated maneuvers or “Organ Reset”, if they are suitable for you.',
         },
+        link: { text: { bg: 'Рестарт на органите', en: 'Organ Reset' }, href: '/practices/restart-na-organite' },
       },
       {
         title: { bg: 'Възстановяване', en: 'Recovery' },

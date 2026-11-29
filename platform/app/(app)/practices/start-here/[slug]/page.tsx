@@ -39,8 +39,9 @@ export default function StartHereSectionPage({ params }: { params: { slug: strin
   // The last chapter ("What to Expect") closes the sequence: no "next" link —
   // instead a small centred way back to the Start Here index.
   const isLast = index === sections.length - 1;
-  // "What to Expect" leads with the client's practitioner's guide; the
-  // handbook chapter follows, unchanged, under "More from the Handbook".
+  // "What to Expect" leads with the client's practitioner's guide — the
+  // current, authoritative guidance; the handbook chapter follows under "More
+  // from the Handbook", with a note that the guide applies where they differ.
   const withGuide = section.id === WHAT_TO_EXPECT_ID;
 
   return (
@@ -54,7 +55,11 @@ export default function StartHereSectionPage({ params }: { params: { slug: strin
         prev={sections[index - 1]}
         next={sections[index + 1]}
         lead={withGuide ? <PractitionerGuide sections={getPractitionerGuide()} locale={locale} t={t} /> : undefined}
-        articleHeading={withGuide ? { id: GUIDE_HANDBOOK_ANCHOR, title: t('startHere.guideHandbookTitle') } : undefined}
+        articleHeading={
+          withGuide
+            ? { id: GUIDE_HANDBOOK_ANCHOR, title: t('startHere.guideHandbookTitle'), note: t('startHere.guideHandbookNote') }
+            : undefined
+        }
       />
       {isLast && (
         <div className="mx-auto mt-12 flex max-w-xl flex-col items-center gap-4 text-center sm:mt-14">

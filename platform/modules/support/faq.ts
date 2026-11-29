@@ -556,7 +556,8 @@ export const FAQ: FaqEntry[] = [
   },
   {
     // disclaimer.text and the safety notes in Start Here ("Tips for Getting
-    // Started", "What to Expect"); the emergency sentence is the
+    // Started", "What to Expect", aligned with the practitioner's guide:
+    // stop the practice on dizziness or pain); the emergency sentence is the
     // practitioner's guide's own wording (content/practitioner-guide.ts,
     // "What to Do If You Experience Discomfort"), and the link goes to that
     // section of the guide.
@@ -564,8 +565,8 @@ export const FAQ: FaqEntry[] = [
     question: { bg: 'Практиките заместител ли са на медицинска помощ?', en: 'Are the practices a substitute for medical care?' },
     keywords: ['medical', 'medicine', 'doctor', 'physician', 'treatment', 'substitute', 'replace', 'therapy', 'diagnos', 'injur', 'медицин', 'лекар', 'лечение', 'лекува', 'замест', 'диагноз', 'терапи', 'травм', 'контузи', 'emergency', 'спешн', '112'],
     answer: {
-      bg: 'Не. Съдържанието на KUKO WAY е образователно и не замества медицинска диагноза, лечение или консултация с квалифициран медицински специалист. Ако по време на практика почувстваш замайване, спри и седни или легни безопасно. При остро прищипване, разкъсваща болка, изтръпване или нова силна болка спри маневрата, а ако симптомът не отшумява или е тревожен, потърси медицинска оценка. При силна болка в гърдите, затруднено дишане, припадък или внезапни неврологични симптоми потърси спешна медицинска помощ (112).',
-      en: 'No. KUKO WAY’s content is educational and does not replace medical diagnosis, treatment or consultation with a qualified healthcare professional. If you feel dizzy during a practice, stop and sit or lie down safely. If you feel a sharp pinch, tearing pain, numbness or new severe pain, stop the maneuver, and seek medical evaluation if the symptom doesn’t subside or is concerning. If you experience severe chest pain, difficulty breathing, fainting or sudden neurological symptoms, seek emergency medical help (112).',
+      bg: 'Не. Съдържанието на KUKO WAY е образователно и не замества медицинска диагноза, лечение или консултация с квалифициран медицински специалист. Ако по време на практика почувстваш замайване, прекрати практиката и седни или легни безопасно. При болка – например остро прищипване, разкъсваща болка или нова силна болка – или при изтръпване прекрати практиката, а ако симптомът не отшумява или е тревожен, потърси медицинска оценка. При силна болка в гърдите, затруднено дишане, припадък или внезапни неврологични симптоми потърси спешна медицинска помощ (112).',
+      en: 'No. KUKO WAY’s content is educational and does not replace medical diagnosis, treatment or consultation with a qualified healthcare professional. If you feel dizzy during a practice, stop the practice and sit or lie down safely. If you feel pain – such as a sharp pinch, tearing pain or new severe pain – or numbness, stop the practice, and seek medical evaluation if the symptom doesn’t subside or is concerning. If you experience severe chest pain, difficulty breathing, fainting or sudden neurological symptoms, seek emergency medical help (112).',
     },
     links: [
       {

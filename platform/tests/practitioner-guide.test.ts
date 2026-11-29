@@ -11,6 +11,7 @@ import {
   WHAT_TO_EXPECT_HREF,
   WHAT_TO_EXPECT_ID,
 } from '@/modules/kuko-way/handbook';
+import { getPracticeBySlug } from '@/modules/kuko-way/service';
 import type { LocalizedText } from '@/modules/kuko-way/types';
 
 // The practitioner's guide "What to Expect on Your Journey Back to Yourself"
@@ -80,6 +81,13 @@ describe('practitioner guide content', () => {
       'Възстановяване',
       'Постепенно завръщане',
     ]);
+    // The one editorial change to the PDF wording: the practice is named as
+    // on the site (the PDF says „Орган ресет“), and the name links to it.
+    expect(care.cards![5].text.bg).toBe(
+      'След отшумяване на дискомфорта опитай седнали маневри или „Рестарт на органите“, ако са подходящи за теб.',
+    );
+    expect(care.cards![5].link).toEqual({ text: { bg: 'Рестарт на органите', en: 'Organ Reset' }, href: '/practices/restart-na-organite' });
+    expect(JSON.stringify(practitionerGuide)).not.toContain('Орган ресет');
     expect(care.warning!.title.bg).toBe('Важно');
     expect(care.warning!.text.bg).toBe(
       'При силна болка в гърдите, затруднено дишане, припадък или внезапни неврологични симптоми потърси спешна медицинска помощ (112). Практиките не заместват медицинската диагностика или лечение.',
@@ -134,10 +142,91 @@ describe('practitioner guide content', () => {
   });
 });
 
-describe('the "What to Expect" handbook chapter', () => {
-  it('stays exactly as transcribed (the guide is added beside it, never into it)', () => {
-    const chapter = startHereSections.find((s) => s.id === WHAT_TO_EXPECT_ID);
-    const hash = createHash('sha256').update(JSON.stringify(chapter)).digest('hex');
-    expect(hash).toBe('b403fea33df6f7aa1139e9797255e7cb236b75173885e150669ab8e2472f3586');
+describe('linked phrases', () => {
+  it('appear word for word in their text, in both languages, and link to a practice that exists', () => {
+    for (const topic of practitionerGuide.flatMap((s) => [...(s.topics ?? []), ...(s.cards ?? [])])) {
+      if (!topic.link) continue;
+      expect(topic.text.bg).toContain(topic.link.text.bg);
+      expect(topic.text.en).toContain(topic.link.text.en);
+      expect(getPracticeBySlug(topic.link.href.replace('/practices/', ''))).toBeDefined();
+    }
+  });
+});
+
+// The guide is the newer, authoritative source (editorial decision,
+// 29.11.2026). The handbook's dizziness, pain and nausea sentences in Start
+// Here were aligned with it; everything else in those chapters is unchanged.
+describe('the handbook agrees with the guide on dizziness, pain and nausea', () => {
+  const chapter = (id: string) => startHereSections.find((s) => s.id === id)!;
+  const paragraphs = (id: string) => {
+    const c = chapter(id);
+    return [...(c.paragraphs ?? []), ...(c.subsections ?? []).flatMap((sub) => sub.paragraphs)];
+  };
+  const find = (id: string, locale: 'bg' | 'en', needle: string) => paragraphs(id).find((p) => p[locale]!.includes(needle));
+
+  it('"What to Expect": dizziness stops the practice', () => {
+    expect(find(WHAT_TO_EXPECT_ID, 'bg', 'замайване')!.bg).toBe(
+      'Някои хора могат да усетят ускорен пулс. При замайване, нестабилност или усещане, че ще припаднете, прекратете практиката, седнете или легнете безопасно и изчакайте тялото да се успокои.',
+    );
+    expect(find(WHAT_TO_EXPECT_ID, 'en', 'dizzy')!.en).toBe(
+      'Some people may experience an increased heart rate. If you feel dizzy, unstable, or as though you may faint, stop the practice, sit or lie down safely, and wait for your body to settle.',
+    );
+  });
+
+  it('"What to Expect": pain stops the practice, with no carrying on, and keeps the medical evaluation advice', () => {
+    expect(find(WHAT_TO_EXPECT_ID, 'bg', 'прищипване')!.bg).toBe(
+      'Ако усетите болка — например остро прищипване, разкъсваща болка или нова силна болка — или изтръпване, прекратете практиката. Не продължавайте през болка. Ако симптомът не отшумява или е тревожен, потърсете медицинска оценка.',
+    );
+    expect(find(WHAT_TO_EXPECT_ID, 'en', 'pinching')!.en).toBe(
+      'If you experience pain — such as a sharp pinching sensation, tearing pain, or new severe pain — or numbness, stop the practice. Do not continue through pain. If the symptom does not subside or is concerning, seek medical evaluation.',
+    );
+  });
+
+  it('"Tips for Getting Started": dizziness stops the practice', () => {
+    expect(find('getting-started-tips', 'bg', 'замайване')!.bg).toBe(
+      'Ако почувствате замайване, прекратете практиката. Седнете или легнете безопасно и изчакайте усещането да отмине.',
+    );
+    expect(find('getting-started-tips', 'en', 'dizzy')!.en).toBe(
+      'If you feel dizzy, stop the practice. Sit or lie down safely and wait for the sensation to pass.',
+    );
+  });
+
+  it('"Tips for Getting Started": the body scan keeps its questions and nausea stops the practice', () => {
+    expect(find('getting-started-tips', 'bg', 'сканирайте тялото')!.bg).toBe(
+      'Докато ходите между движенията, сканирайте тялото. Чувствате ли се по-леко? Има ли разлика между ляво и дясно? Има ли гадене, енергия, топлина, промяна в дишането? При гадене прекратете практиката.',
+    );
+    expect(find('getting-started-tips', 'en', 'scan your body')!.en).toBe(
+      'While walking between movements, scan your body. Do you feel lighter? Is there a difference between the left and right sides? Is there nausea, energy, warmth, or a change in breathing? If you feel nausea, stop the practice.',
+    );
+  });
+
+  it('no Start Here chapter keeps the old "stop the maneuver / change position" or "only when unstable" wording', () => {
+    const all = startHereSections.map((s) => JSON.stringify(s)).join(' ');
+    for (const old of [
+      'спрете маневрата',
+      'променете позицията',
+      'stop the maneuver',
+      'change position',
+      'Не продължавайте, ако се чувствате нестабилни',
+      'Do not continue if you feel unstable',
+      'Ако се чувствате нестабилни или имате усещане',
+      'If you feel unstable or feel as though you may faint',
+    ]) {
+      expect(all, old).not.toContain(old);
+    }
+  });
+
+  it('changes nothing else: both chapters are pinned to their approved state', () => {
+    const hash = (id: string) => createHash('sha256').update(JSON.stringify(chapter(id))).digest('hex');
+    expect(hash(WHAT_TO_EXPECT_ID)).toBe('4f58a29c611237ea6a3a0daeb239b18a020209cc0db13efd63ddc25648873ffd');
+    // Updated for the nausea sentence: with that one sentence removed from
+    // both languages, the chapter hashes to the previous pin (ae6619d9…).
+    expect(hash('getting-started-tips')).toBe('579b3c23c844b9ae838238d83b6df00a091be7944264a5be98ff8b7a4d5874d3');
+  });
+
+  it('leaves the practitioner’s guide itself untouched', () => {
+    expect(createHash('sha256').update(JSON.stringify(practitionerGuide)).digest('hex')).toBe(
+      '0de1d420109a2804419e7c7a301ae847e5844669898681c705d01b557acd0d01',
+    );
   });
 });

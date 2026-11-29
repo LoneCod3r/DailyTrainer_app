@@ -110,7 +110,8 @@ export function HandbookSectionArticle({
   lead?: ReactNode;
   // With `lead`: the chapter then sits under its own anchored h2 (and its
   // subsection titles become h3), so the page keeps one heading outline.
-  articleHeading?: { id: string; title: string };
+  // `note` is a short line under that heading (which guidance applies).
+  articleHeading?: { id: string; title: string; note?: string };
 }) {
   const t = getT(locale);
   const title = localize(section.title, locale);
@@ -143,9 +144,16 @@ export function HandbookSectionArticle({
         }
       >
         {articleHeading && (
-          <h2 id={`${articleHeading.id}-title`} className="text-balance font-serif text-2xl leading-snug text-ink-900 sm:text-3xl">
-            {articleHeading.title}
-          </h2>
+          <div className="flex flex-col gap-3">
+            <h2 id={`${articleHeading.id}-title`} className="text-balance font-serif text-2xl leading-snug text-ink-900 sm:text-3xl">
+              {articleHeading.title}
+            </h2>
+            {articleHeading.note && (
+              <p data-testid="handbook-note" className="rounded-xl border border-sand-200 bg-surface px-4 py-3 text-[15px] leading-relaxed text-ink-700">
+                {articleHeading.note}
+              </p>
+            )}
+          </div>
         )}
         {section.paragraphs && (
           <div className="flex flex-col gap-5">

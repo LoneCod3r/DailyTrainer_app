@@ -1,6 +1,7 @@
+import Link from 'next/link';
 import { Alert, Card } from '@/components/ui';
 import { GUIDE_HANDBOOK_ANCHOR } from '@/modules/kuko-way/handbook';
-import { localize, type PractitionerGuideSection } from '@/modules/kuko-way/types';
+import { localize, type GuideTopic, type PractitionerGuideSection } from '@/modules/kuko-way/types';
 import type { Locale } from '@/lib/i18n/locale';
 import type { DictKey } from '@/lib/i18n/dictionaries';
 
@@ -18,6 +19,23 @@ const BODY_TEXT = 'text-[16px] leading-[1.75] text-ink-700 sm:text-[17px]';
 const EYEBROW = 'text-xs font-semibold uppercase tracking-wide text-link';
 // Anchored sections clear the sticky top bar when scrolled to.
 const ANCHORED = 'scroll-mt-24';
+
+// A topic's text, with its linked phrase (if any) as a link to its page.
+function TopicText({ topic, locale }: { topic: GuideTopic; locale: Locale }) {
+  const text = localize(topic.text, locale).value;
+  const phrase = topic.link ? localize(topic.link.text, locale).value : '';
+  const at = phrase ? text.indexOf(phrase) : -1;
+  if (!topic.link || at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <Link href={topic.link.href} className="font-medium text-link underline decoration-1 underline-offset-2 hover:decoration-2">
+        {phrase}
+      </Link>
+      {text.slice(at + phrase.length)}
+    </>
+  );
+}
 
 export function PractitionerGuide({
   sections,
@@ -74,7 +92,9 @@ export function PractitionerGuide({
           {section.topics?.map((topic, j) => (
             <div key={j} className="flex flex-col gap-1.5">
               <h3 className="text-lg font-semibold leading-snug text-ink-900">{text(topic.title)}</h3>
-              <p className={BODY_TEXT}>{text(topic.text)}</p>
+              <p className={BODY_TEXT}>
+                <TopicText topic={topic} locale={locale} />
+              </p>
             </div>
           ))}
 
@@ -84,7 +104,9 @@ export function PractitionerGuide({
                 <li key={j} className="flex">
                   <Card className="flex w-full flex-col gap-1.5 p-4 shadow-none sm:p-5">
                     <h3 className="text-base font-semibold text-ink-900">{text(card.title)}</h3>
-                    <p className="text-[15px] leading-relaxed text-ink-700">{text(card.text)}</p>
+                    <p className="text-[15px] leading-relaxed text-ink-700">
+                      <TopicText topic={card} locale={locale} />
+                    </p>
                   </Card>
                 </li>
               ))}

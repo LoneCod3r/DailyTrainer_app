@@ -216,6 +216,7 @@ const bg = {
     // The practitioner's guide on the "What to Expect" step.
     guideNavLabel: 'На тази страница',
     guideHandbookTitle: 'Подробно от наръчника',
+    guideHandbookNote: 'Актуалните насоки за безопасност са представени в ръководството по-горе. Следвай тях, когато указанията се различават.',
   },
   feelBetterNow: {
     title: 'Почувствай се по-добре сега',

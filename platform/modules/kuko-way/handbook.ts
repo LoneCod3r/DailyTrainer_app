@@ -1,5 +1,7 @@
 // Which page owns each chapter of the beginner's handbook
-// (content/start-here.ts — transcribed verbatim, never edited here). Every
+// (content/start-here.ts — transcribed verbatim, except the safety sentences
+// on dizziness, pain and nausea aligned with the practitioner's guide; never
+// edited here). Every
 // chapter has exactly one home, so nothing is listed twice:
 //
 //   • Start Here (/practices/start-here) — orientation and first steps: what

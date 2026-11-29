@@ -214,6 +214,7 @@ const en: typeof bg = {
     // The practitioner's guide on the "What to Expect" step.
     guideNavLabel: 'On this page',
     guideHandbookTitle: 'More from the Handbook',
+    guideHandbookNote: 'The current safety guidance is provided in the guide above. Follow that guidance wherever instructions differ.',
   },
   feelBetterNow: {
     title: 'Feel Better Now',

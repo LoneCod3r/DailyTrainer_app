@@ -18,6 +18,8 @@ const UI = {
   bg: {
     nav: 'На тази страница',
     handbook: 'Подробно от наръчника',
+    handbookNote: 'Актуалните насоки за безопасност са представени в ръководството по-горе. Следвай тях, когато указанията се различават.',
+    organReset: 'Рестарт на органите',
     discomfortLink: 'Какво да направиш, ако усетиш дискомфорт →',
     hubLink: 'Какво да очакваш →',
     otherLanguage: /[A-Za-z]{3,}/,
@@ -25,6 +27,8 @@ const UI = {
   en: {
     nav: 'On this page',
     handbook: 'More from the Handbook',
+    handbookNote: 'The current safety guidance is provided in the guide above. Follow that guidance wherever instructions differ.',
+    organReset: 'Organ Reset',
     discomfortLink: 'What to do if you experience discomfort →',
     hubLink: 'What to expect →',
     otherLanguage: /[А-Яа-я]/,
@@ -108,7 +112,7 @@ for (const locale of ['bg', 'en'] as const) {
       await expect(handbook.getByRole('heading', { level: 3 })).toHaveText(chapter.subsections!.map((s) => s.title[locale]!));
       // Every paragraph of the chapter, word for word, in order.
       const expected = [...(chapter.paragraphs ?? []), ...chapter.subsections!.flatMap((s) => s.paragraphs)].map((p) => p[locale]!);
-      await expect(handbook.locator('p')).toHaveText(expected);
+      await expect(handbook.locator('p:not([data-testid="handbook-note"])')).toHaveText(expected);
       // The guide comes first, the chapter after it.
       const guideFirst = await page.evaluate(() => {
         const guide = document.querySelector('[data-testid="practitioner-guide"]');
@@ -116,6 +120,32 @@ for (const locale of ['bg', 'en'] as const) {
         return Boolean(guide && chapterEl && guide.compareDocumentPosition(chapterEl) & Node.DOCUMENT_POSITION_FOLLOWING);
       });
       expect(guideFirst).toBe(true);
+    });
+
+    test('says under "More from the Handbook" that the guide above is the current safety guidance', async ({ page }) => {
+      await page.goto(PAGE);
+      const handbook = page.locator('#handbook');
+      const note = handbook.getByTestId('handbook-note');
+      await expect(note).toHaveText(UI[locale].handbookNote);
+      // Right under the heading, before the chapter's own text.
+      const [headingBox, noteBox, firstParagraphBox] = await Promise.all([
+        handbook.getByRole('heading', { level: 2 }).boundingBox(),
+        note.boundingBox(),
+        handbook.locator('p:not([data-testid="handbook-note"])').first().boundingBox(),
+      ]);
+      expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(noteBox!.y);
+      expect(noteBox!.y + noteBox!.height).toBeLessThanOrEqual(firstParagraphBox!.y);
+    });
+
+    test('names "Organ Reset" as on the site and links to the practice', async ({ page }) => {
+      await page.goto(PAGE);
+      const cards = page.getByTestId('guide-cards');
+      const link = cards.getByRole('link', { name: UI[locale].organReset, exact: true });
+      await expect(link).toHaveAttribute('href', '/practices/restart-na-organite');
+      await expect(cards).not.toContainText('Орган ресет');
+      await link.click();
+      await expect(page).toHaveURL('/practices/restart-na-organite');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(UI[locale].organReset);
     });
 
     test('is linked from every practice page, next to the disclaimer, and from the Practice hub', async ({ page }) => {
