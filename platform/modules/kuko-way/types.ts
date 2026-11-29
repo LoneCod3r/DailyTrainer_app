@@ -83,6 +83,37 @@ export interface PracticeSection {
   paragraphs: LocalizedText[];
 }
 
+// The practitioner's guide "What to Expect on Your Journey Back to Yourself"
+// (content/practitioner-guide.ts) — the client's own document, shown on the
+// Start Here "What to Expect" step above the handbook chapter. Not handbook
+// text: the chapter itself (content/start-here.ts) is unchanged.
+export interface GuideTopic {
+  title: LocalizedText;
+  text: LocalizedText;
+}
+
+export type PractitionerGuideSectionId = 'introduction' | 'physical' | 'mental' | 'emotional' | 'discomfort';
+
+export interface PractitionerGuideSection {
+  // Also the section's in-page anchor (#physical, #discomfort, …).
+  id: PractitionerGuideSectionId;
+  // The source page's small label above the heading ("ФИЗИЧЕСКО НИВО").
+  eyebrow: LocalizedText;
+  // The source page's footer label ("Физическо ниво"), used for the in-page
+  // navigation.
+  navLabel: LocalizedText;
+  title: LocalizedText;
+  paragraphs?: LocalizedText[];
+  // Headed paragraphs (the physical, mental and emotional pages).
+  topics?: GuideTopic[];
+  // The care recommendations, shown as cards.
+  cards?: GuideTopic[];
+  // The page's highlighted closing line.
+  highlight?: LocalizedText;
+  // The emergency note, shown as a warning.
+  warning?: { title: LocalizedText; text: LocalizedText };
+}
+
 export interface PracticeOverview {
   intro: LocalizedText;
   sections: PracticeSection[];

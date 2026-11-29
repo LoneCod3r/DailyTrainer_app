@@ -37,6 +37,14 @@ export const START_HERE_PHASES: { labelKey: 'startHere.phaseOrient' | 'startHere
   { labelKey: 'startHere.phasePrepare', sectionIds: ['fascia-fundamentals', 'getting-started-tips', 'what-to-expect'] },
 ];
 
+// The "What to Expect" step also carries the practitioner's guide
+// (content/practitioner-guide.ts) above the chapter. Links to the guide use
+// this page and a section id as the anchor (#discomfort, …); the chapter
+// itself follows under #handbook.
+export const WHAT_TO_EXPECT_ID = 'what-to-expect';
+export const WHAT_TO_EXPECT_HREF = '/practices/start-here/kakvo-da-ochakvate';
+export const GUIDE_HANDBOOK_ANCHOR = 'handbook';
+
 export function isLearnSection(id: string): boolean {
   return (LEARN_SECTION_IDS as readonly string[]).includes(id);
 }

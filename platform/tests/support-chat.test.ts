@@ -5,8 +5,8 @@ import bg from '@/lib/i18n/dictionaries/bg';
 import en from '@/lib/i18n/dictionaries/en';
 import { formatCurrency } from '@/lib/format-currency';
 import { getCatalog } from '@/modules/commerce/catalog';
-import { handbookSectionHref } from '@/modules/kuko-way/handbook';
-import { getHandbookSections } from '@/modules/kuko-way/service';
+import { GUIDE_HANDBOOK_ANCHOR, handbookSectionHref, WHAT_TO_EXPECT_HREF } from '@/modules/kuko-way/handbook';
+import { getHandbookSections, getPractitionerGuide } from '@/modules/kuko-way/service';
 import { localize } from '@/modules/kuko-way/types';
 import { FAQ, matchFaq, type FaqEntry } from '@/modules/support/faq';
 
@@ -19,7 +19,12 @@ const APP_DIR = join(__dirname, '..', 'app');
 // Here or Learn, see modules/kuko-way/handbook.ts) — the only dynamic routes
 // the FAQ links to.
 const HANDBOOK_HREFS = new Set(getHandbookSections().map((s) => handbookSectionHref(s)));
-function routeExists(href: string): boolean {
+// The only anchors on the site that the FAQ may link to: the sections of the
+// practitioner's guide on the "What to Expect" step, and its handbook part.
+const GUIDE_ANCHORS = new Set([...getPractitionerGuide().map((s) => s.id), GUIDE_HANDBOOK_ANCHOR]);
+function routeExists(link: string): boolean {
+  const [href, anchor] = link.split('#');
+  if (anchor !== undefined) return href === WHAT_TO_EXPECT_HREF && GUIDE_ANCHORS.has(anchor);
   if (HANDBOOK_HREFS.has(href)) return true;
   const segments = href === '/' ? [] : href.slice(1).split('/');
   return ['(app)', '(auth)'].some((group) => existsSync(join(APP_DIR, group, ...segments, 'page.tsx')));
@@ -439,6 +444,9 @@ describe('matchFaq', () => {
     ['Практиките заместител ли са на медицинска помощ?', 'medical'],
     ['Are the practices a substitute for medical care?', 'medical'],
     ['Should I see a doctor?', 'medical'],
+    ['When should I call 112?', 'medical'],
+    ['Кога да потърся спешна помощ?', 'medical'],
+    ['Is this a medical emergency?', 'medical'],
     // 20. Policies and help
     ['Къде да намеря правилата и помощта?', 'policies'],
     ['Where can I find the policies or get help?', 'policies'],
@@ -631,8 +639,9 @@ describe('FAQ content', () => {
     expect(everything).not.toMatch(/localhost|127\.0\.0\.1|0\.0\.0\.0|:\d{2,5}\//i);
     for (const entry of FAQ) {
       for (const link of entry.links) {
-        // Root-relative path: "/x", never protocol-relative "//host" or a full URL.
-        expect(link.href, link.href).toMatch(/^\/(?!\/)[a-z0-9/-]*$/);
+        // Root-relative path: "/x", never protocol-relative "//host" or a full
+        // URL; at most a lowercase in-page anchor ("#discomfort").
+        expect(link.href, link.href).toMatch(/^\/(?!\/)[a-z0-9/-]*(?:#[a-z0-9-]+)?$/);
       }
     }
   });
@@ -662,7 +671,19 @@ describe('FAQ content', () => {
     // Medical: the site's disclaimer, never a promise of benefit.
     expect(entry('medical').answer!.en).toMatch(/^No\. .*does not replace medical diagnosis, treatment or consultation/);
     expect(entry('medical').answer!.bg).toMatch(/^Не\. .*не замества медицинска диагноза/);
-    expect(hrefs('medical')).toEqual(['/practices/start-here/kakvo-da-ochakvate']);
+    // The emergency guidance, in the practitioner's guide's own words, and
+    // a link to the guide's "What to do if you experience discomfort".
+    expect(entry('medical').answer!.bg).toContain(
+      'При силна болка в гърдите, затруднено дишане, припадък или внезапни неврологични симптоми потърси спешна медицинска помощ (112).',
+    );
+    expect(entry('medical').answer!.en).toContain(
+      'If you experience severe chest pain, difficulty breathing, fainting or sudden neurological symptoms, seek emergency medical help (112).',
+    );
+    expect(hrefs('medical')).toEqual(['/practices/start-here/kakvo-da-ochakvate#discomfort']);
+    expect(entry('medical').links[0].label).toEqual({
+      bg: 'Какво да направиш, ако усетиш дискомфорт',
+      en: 'What to do if you experience discomfort',
+    });
 
     // Free vs paid, profile, payments, policies.
     expect(entry('free').answer!.en).toContain('one-time payment');

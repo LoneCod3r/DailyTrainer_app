@@ -9,6 +9,7 @@ import { getLocale } from '@/lib/i18n/get-locale';
 import { getT } from '@/lib/i18n/dictionaries';
 import { getAllPractices, getPracticeBySlug, getPracticeById, getChildPractices, getRelatedPractices } from '@/modules/kuko-way/service';
 import { localize } from '@/modules/kuko-way/types';
+import { WHAT_TO_EXPECT_HREF } from '@/modules/kuko-way/handbook';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { countSessionsForPractice, isFavoritePractice } from '@/modules/kuko-way/progress.service';
@@ -159,7 +160,18 @@ export default async function PracticeDetailPage({ params }: { params: { slug: s
           </section>
         )}
 
-        <Disclaimer t={t} />
+        {/* The practitioner's guide's care section — what to do if
+            discomfort comes up — next to the disclaimer on every practice. */}
+        <div className="flex flex-col gap-2">
+          <Link
+            href={`${WHAT_TO_EXPECT_HREF}#discomfort`}
+            data-testid="practice-discomfort-link"
+            className="self-start text-sm font-medium text-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+          >
+            {t('practiceDetail.discomfortLink')}
+          </Link>
+          <Disclaimer t={t} />
+        </div>
       </div>
     </Container>
   );

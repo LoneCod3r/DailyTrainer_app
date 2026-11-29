@@ -15,6 +15,8 @@ const PUBLIC_PAGES = [
   '/',
   '/practices',
   `/practices/${PRACTICE_WITH_INSTRUCTIONS}`,
+  // Start Here "What to Expect": the practitioner's guide and its care cards.
+  '/practices/start-here/kakvo-da-ochakvate',
   '/practices/programs',
   '/practices/programs/28-days',
   '/learn',

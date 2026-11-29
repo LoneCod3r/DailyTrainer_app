@@ -2,10 +2,16 @@ import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Container } from '@/components/ui';
 import { HandbookSectionArticle } from '@/components/practices/HandbookSectionArticle';
+import { PractitionerGuide } from '@/components/practices/PractitionerGuide';
 import { getLocale } from '@/lib/i18n/get-locale';
 import { getT } from '@/lib/i18n/dictionaries';
-import { getHandbookSectionBySlug, getStartHereSections, getStartHereSectionBySlug } from '@/modules/kuko-way/service';
-import { handbookSectionHref, START_HERE_PHASES } from '@/modules/kuko-way/handbook';
+import {
+  getHandbookSectionBySlug,
+  getPractitionerGuide,
+  getStartHereSections,
+  getStartHereSectionBySlug,
+} from '@/modules/kuko-way/service';
+import { GUIDE_HANDBOOK_ANCHOR, handbookSectionHref, START_HERE_PHASES, WHAT_TO_EXPECT_ID } from '@/modules/kuko-way/handbook';
 
 export function generateStaticParams() {
   return getStartHereSections().map((s) => ({ slug: s.slug }));
@@ -33,6 +39,9 @@ export default function StartHereSectionPage({ params }: { params: { slug: strin
   // The last chapter ("What to Expect") closes the sequence: no "next" link —
   // instead a small centred way back to the Start Here index.
   const isLast = index === sections.length - 1;
+  // "What to Expect" leads with the client's practitioner's guide; the
+  // handbook chapter follows, unchanged, under "More from the Handbook".
+  const withGuide = section.id === WHAT_TO_EXPECT_ID;
 
   return (
     <Container className="py-8 sm:py-12">
@@ -44,6 +53,8 @@ export default function StartHereSectionPage({ params }: { params: { slug: strin
         eyebrow={phase ? `${step} · ${t(phase.labelKey)}` : step}
         prev={sections[index - 1]}
         next={sections[index + 1]}
+        lead={withGuide ? <PractitionerGuide sections={getPractitionerGuide()} locale={locale} t={t} /> : undefined}
+        articleHeading={withGuide ? { id: GUIDE_HANDBOOK_ANCHOR, title: t('startHere.guideHandbookTitle') } : undefined}
       />
       {isLast && (
         <div className="mx-auto mt-12 flex max-w-xl flex-col items-center gap-4 text-center sm:mt-14">

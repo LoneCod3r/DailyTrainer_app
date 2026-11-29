@@ -3,7 +3,8 @@ import { startHereSections } from './content/start-here';
 import { startHereSummaries } from './content/start-here-summaries';
 import { freeVideos } from './content/free-videos';
 import { practiceOverview } from './content/practice-overview';
-import type { FreeVideo, Practice, PracticeOverview, StartHereSection } from './types';
+import { practitionerGuide } from './content/practitioner-guide';
+import type { FreeVideo, Practice, PracticeOverview, PractitionerGuideSection, StartHereSection } from './types';
 import { LEARN_SECTION_IDS, START_HERE_SECTION_IDS } from './handbook';
 
 // Static content accessors. The KUKO WAY handbook is fixed reference
@@ -111,4 +112,10 @@ export function getFreeVideos(): FreeVideo[] {
 // welcome note).
 export function getPracticeOverview(): PracticeOverview {
   return practiceOverview;
+}
+
+// The practitioner's guide shown on the Start Here "What to Expect" step,
+// in the source document's page order.
+export function getPractitionerGuide(): PractitionerGuideSection[] {
+  return practitionerGuide;
 }

@@ -10,7 +10,9 @@
 //     chapters, at their canonical URL from handbook.ts);
 //   • the practices, content/practices.ts (title, intro, benefits, safety
 //     note — what each practice page shows; not the step lists);
-//   • the practice overview, content/practice-overview.ts (Practice hub).
+//   • the practice overview, content/practice-overview.ts (Practice hub);
+//   • the practitioner's guide, content/practitioner-guide.ts (on the Start
+//     Here "What to Expect" step, each passage linked to its own section).
 // Internal docs, legal texts, prices, settings and the Reset Programs (their
 // catalog entries and unpublished placeholder content, modules/programs)
 // are never indexed: programs point to the Programs page and prices stay
@@ -19,9 +21,9 @@
 // Loaded lazily by SupportChat (dynamic import), so this content is only
 // downloaded when the chat is opened.
 import type { Locale } from '@/lib/i18n/locale';
-import { handbookSectionHref } from '@/modules/kuko-way/handbook';
+import { handbookSectionHref, WHAT_TO_EXPECT_HREF } from '@/modules/kuko-way/handbook';
 import { practiceOverview } from '@/modules/kuko-way/content/practice-overview';
-import { getAllPractices, getHandbookSections } from '@/modules/kuko-way/service';
+import { getAllPractices, getHandbookSections, getPractitionerGuide } from '@/modules/kuko-way/service';
 import { localize, type HandbookParagraph, type LocalizedText } from '@/modules/kuko-way/types';
 import { DOC_OVERRIDABLE_IDS, FAQ, matchFaq, type FaqEntry } from './faq';
 
@@ -121,7 +123,35 @@ function overviewPassages(): Passage[] {
   return out;
 }
 
-export const PASSAGES: Passage[] = [...handbookPassages(), ...practicePassages(), ...overviewPassages()];
+// One passage per paragraph, headed topic, care card, highlighted line and
+// the emergency note, each titled by its own heading (a paragraph or a
+// highlight by its section's title) and linked to its section's anchor.
+function guidePassages(): Passage[] {
+  const out: Passage[] = [];
+  for (const section of getPractitionerGuide()) {
+    const items: { title: LocalizedText; text: LocalizedText }[] = [
+      ...(section.paragraphs ?? []).map((text) => ({ title: section.title, text })),
+      ...(section.topics ?? []),
+      ...(section.cards ?? []),
+      ...(section.highlight ? [{ title: section.title, text: section.highlight }] : []),
+      ...(section.warning ? [{ title: section.title, text: section.warning.text }] : []),
+    ];
+    items.forEach((item, i) => {
+      out.push({
+        id: `guide:${section.id}:${i}`,
+        source: `content/practitioner-guide.ts › ${section.id}`,
+        title: both(item.title),
+        text: both(item.text),
+        href: `${WHAT_TO_EXPECT_HREF}#${section.id}`,
+      });
+    });
+  }
+  return out;
+}
+
+// The guide comes last: on an equal score the earlier passage wins, so the
+// existing sources keep the answers they already give.
+export const PASSAGES: Passage[] = [...handbookPassages(), ...practicePassages(), ...overviewPassages(), ...guidePassages()];
 
 // ---------------------------------------------------------------------------
 // Terms
@@ -152,6 +182,8 @@ const SYNONYMS: [RegExp, string][] = [
   [/ light ?headed | dizziness /gu, ' dizzy '],
   [/ sitting | on a chair | in a chair /gu, ' seated '],
   [/ на стол /gu, ' седнали '],
+  // The practitioner's guide says "experience discomfort".
+  [/ (?:feel|feeling|have|get|getting) discomfort /gu, ' experience discomfort '],
 ];
 
 // "Practice" is in nearly every passage and names a FAQ topic of its own, so
@@ -315,6 +347,13 @@ function setsAsideProgramMatch(entry: FaqEntry, question: string): boolean {
 
 const isHealthClaim = (question: string) => hasAny(question, HEALTH_CLAIM);
 
+// The practitioner's guide is titled "…Journey Back to Yourself" („…по пътя
+// към себе си“), and the FAQ's Journey keywords ("journey", „път“) would
+// send that title to the Journey page. A question naming the guide is set
+// aside for the documentation search.
+const GUIDE_TITLE_WORDS = ['back to yourself', 'към себе си'];
+const namesTheGuide = (entry: FaqEntry, question: string) => entry.id === 'journey' && hasAny(question, GUIDE_TITLE_WORDS);
+
 export type TedAnswer = { entry: FaqEntry | null; doc: DocAnswer | null };
 
 // The FAQ first: every FAQ topic, dynamic price and the history/Journey
@@ -330,6 +369,7 @@ export function answerQuestion(question: string): TedAnswer {
   // The FAQ's program keywords include a bare „ресет“ / „рестарт“ / "reset";
   // without program context that match is set aside (see above).
   if (entry && setsAsideProgramMatch(entry, question)) entry = null;
+  if (entry && namesTheGuide(entry, question)) entry = null;
   if (entry && !DOC_OVERRIDABLE_IDS.has(entry.id)) return { entry, doc: null };
   if (hasAny(question, MONEY_TERMS)) return { entry: faq('pricing'), doc: null };
   if (isProgramQuestion(question)) return { entry: entry ?? faq('programs'), doc: null };

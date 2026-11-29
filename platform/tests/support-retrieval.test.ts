@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { getCatalog } from '@/modules/commerce/catalog';
 import { getAllProgramsUnfiltered } from '@/modules/programs/service';
-import { handbookSectionHref } from '@/modules/kuko-way/handbook';
-import { getHandbookSections, getPracticeBySlug } from '@/modules/kuko-way/service';
+import { handbookSectionHref, WHAT_TO_EXPECT_HREF } from '@/modules/kuko-way/handbook';
+import { getHandbookSections, getPracticeBySlug, getPractitionerGuide } from '@/modules/kuko-way/service';
 import { FAQ } from '@/modules/support/faq';
 import { PASSAGES, answerQuestion, searchDocs, toDocAnswer } from '@/modules/support/retrieval';
 
@@ -13,13 +13,14 @@ import { PASSAGES, answerQuestion, searchDocs, toDocAnswer } from '@/modules/sup
 // answer — deterministic, local, no AI or paid service.
 
 const HANDBOOK_HREFS = new Set(getHandbookSections().map((s) => handbookSectionHref(s)));
+const GUIDE_HREFS = new Set(getPractitionerGuide().map((s) => `${WHAT_TO_EXPECT_HREF}#${s.id}`));
 const doc = (question: string) => answerQuestion(question).doc;
 
 describe('documentation index', () => {
   it('holds only public page content from the approved sources', () => {
     expect(PASSAGES.length).toBeGreaterThan(50);
     for (const p of PASSAGES) {
-      expect(p.source, p.id).toMatch(/^content\/(start-here|practices|practice-overview)\.ts › /);
+      expect(p.source, p.id).toMatch(/^content\/(start-here|practices|practice-overview|practitioner-guide)\.ts › /);
       expect(p.text.bg.trim(), p.id).not.toBe('');
       expect(p.text.en.trim(), p.id).not.toBe('');
     }
@@ -29,6 +30,7 @@ describe('documentation index', () => {
     for (const p of PASSAGES) {
       const ok =
         HANDBOOK_HREFS.has(p.href) ||
+        GUIDE_HREFS.has(p.href) ||
         p.href === '/practices' ||
         (p.href.startsWith('/practices/') && getPracticeBySlug(p.href.slice('/practices/'.length)) !== undefined);
       expect(ok, `${p.id} → ${p.href}`).toBe(true);
@@ -72,6 +74,17 @@ describe('documentation answers', () => {
     ['Какво да правя, ако ми се завие свят?', '/practices/start-here/saveti-za-nachalo'],
     ['Can I do the maneuvers seated?', '/practices/start-here/kakvo-da-ochakvate'],
     ['Мога ли да правя маневрите седнал?', '/practices/start-here/kakvo-da-ochakvate'],
+    // The practitioner's guide on the "What to Expect" step, at its section
+    ['What should I do if I feel discomfort?', '/practices/start-here/kakvo-da-ochakvate#discomfort'],
+    ['Какво да направя, ако усетя дискомфорт?', '/practices/start-here/kakvo-da-ochakvate#discomfort'],
+    ['Self-observation', '/practices/start-here/kakvo-da-ochakvate#discomfort'],
+    ['Самонаблюдение', '/practices/start-here/kakvo-da-ochakvate#discomfort'],
+    ['What are thought patterns?', '/practices/start-here/kakvo-da-ochakvate#mental'],
+    ['Разпознаване на мисловните модели', '/practices/start-here/kakvo-da-ochakvate#mental'],
+    ['Do strong emotions mean trauma release?', '/practices/start-here/kakvo-da-ochakvate#emotional'],
+    // Its title names a journey, but it's the guide, not the Journey page
+    ['What to expect on your journey back to yourself', '/practices/start-here/kakvo-da-ochakvate#introduction'],
+    ['Какво да очакваш по пътя към себе си', '/practices/start-here/kakvo-da-ochakvate#introduction'],
     // Practices, by name in either language
     ['How do I do the Palate Swipe?', '/practices/plazgane-po-nebtseto'],
     ['Плъзгане по небцето', '/practices/plazgane-po-nebtseto'],
@@ -84,7 +97,14 @@ describe('documentation answers', () => {
   });
 
   it('quotes the source word for word, introduced by its title, in both languages', () => {
-    for (const question of ['Какво е фасция?', 'What is counter-rotation?', 'How do I do the Palate Swipe?', 'What if I feel dizzy?']) {
+    for (const question of [
+      'Какво е фасция?',
+      'What is counter-rotation?',
+      'How do I do the Palate Swipe?',
+      'What if I feel dizzy?',
+      'What are thought patterns?',
+      'Самонаблюдение',
+    ]) {
       const hit = searchDocs(question)!;
       const answer = toDocAnswer(hit.passage);
       for (const [locale, lead] of [
@@ -308,5 +328,56 @@ describe('reset: tension reset vs Reset Programs', () => {
   it('keeps brand history and personal history apart', () => {
     expect(answerQuestion('Кажи ми за историята на Kuko Way').entry?.id).toBe('story');
     expect(answerQuestion('Къде е историята ми?').entry?.id).toBe('journey');
+  });
+});
+
+// The practitioner's guide (content/practitioner-guide.ts) is indexed in
+// both languages, every passage word for word from its section.
+describe('practitioner’s guide', () => {
+  const guide = PASSAGES.filter((p) => p.source.startsWith('content/practitioner-guide.ts'));
+
+  it('indexes every paragraph, topic, card, highlight and the emergency note, in both languages', () => {
+    const sections = getPractitionerGuide();
+    const expected = sections.reduce(
+      (n, s) => n + (s.paragraphs?.length ?? 0) + (s.topics?.length ?? 0) + (s.cards?.length ?? 0) + (s.highlight ? 1 : 0) + (s.warning ? 1 : 0),
+      0,
+    );
+    expect(guide).toHaveLength(expected);
+    const texts = (locale: 'bg' | 'en') => new Set(guide.map((p) => p.text[locale]));
+    for (const section of sections) {
+      for (const item of [...(section.paragraphs ?? []), ...(section.topics ?? []).map((t) => t.text), ...(section.cards ?? []).map((c) => c.text)]) {
+        expect(texts('bg').has(item.bg), item.bg).toBe(true);
+        expect(texts('en').has(item.en!), item.en).toBe(true);
+      }
+    }
+    expect(texts('bg')).toContain(sections.find((s) => s.id === 'discomfort')!.warning!.text.bg);
+    expect(texts('en')).toContain(sections.find((s) => s.id === 'discomfort')!.warning!.text.en);
+  });
+
+  it('links each passage to its own section of the guide', () => {
+    for (const p of guide) {
+      const sectionId = p.id.split(':')[1];
+      expect(p.href, p.id).toBe(`${WHAT_TO_EXPECT_HREF}#${sectionId}`);
+    }
+  });
+
+  it('keeps the existing answers: the handbook still answers what it answered before', () => {
+    expect(doc('What if I feel dizzy?')!.link.href).toBe('/practices/start-here/saveti-za-nachalo');
+    expect(doc('Can I do the maneuvers seated?')!.link.href).toBe('/practices/start-here/kakvo-da-ochakvate');
+  });
+
+  it('leaves the Journey page with the progress questions', () => {
+    expect(answerQuestion('Where can I see my journey?').entry?.id).toBe('journey');
+    expect(answerQuestion('Къде е моят път?').entry?.id).toBe('journey');
+  });
+
+  it('answers emergency questions with the medical answer and its 112 guidance', () => {
+    for (const question of ['When should I call 112?', 'Кога да потърся спешна помощ?']) {
+      const answer = answerQuestion(question);
+      expect(answer.doc, question).toBeNull();
+      expect(answer.entry?.id, question).toBe('medical');
+      expect(answer.entry!.answer!.bg).toContain('(112)');
+      expect(answer.entry!.answer!.en).toContain('(112)');
+    }
   });
 });

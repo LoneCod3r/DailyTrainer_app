@@ -7,6 +7,7 @@ import { ProgramTile } from '@/components/programs/ProgramTile';
 import { getVisiblePrograms } from '@/modules/programs/service';
 import { getPracticeOverview } from '@/modules/kuko-way/service';
 import { localize } from '@/modules/kuko-way/types';
+import { WHAT_TO_EXPECT_HREF } from '@/modules/kuko-way/handbook';
 import { getLocale } from '@/lib/i18n/get-locale';
 import type { Locale } from '@/lib/i18n/locale';
 import { getT } from '@/lib/i18n/dictionaries';
@@ -137,6 +138,16 @@ export default function PracticesPage() {
               ))}
             </div>
           ))}
+          {/* The practitioner's guide on the Start Here "What to Expect" step. */}
+          <p className="text-center">
+            <Link
+              href={WHAT_TO_EXPECT_HREF}
+              data-testid="practices-what-to-expect-link"
+              className="text-sm font-medium text-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            >
+              {t('practices.whatToExpectLink')}
+            </Link>
+          </p>
         </div>
         {/* Desktop only: the photo column (quote, photo, welcome) starts ~6–7
             body lines lower than the text column (lg:mt-44 = 198px at the

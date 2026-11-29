@@ -197,6 +197,7 @@ const en: typeof bg = {
     welcomeImageAlt:
       'A group practising barefoot in a bright hall with a wooden floor, exposed ceiling beams and a large window onto the forest.',
     disclaimerNote: 'The content in this section is educational and does not replace medical advice.',
+    whatToExpectLink: 'What to expect →',
   },
   startHere: {
     title: 'Start Here',
@@ -210,6 +211,9 @@ const en: typeof bg = {
     startPracticing: 'Ready to begin?',
     goToFirstPractice: 'Body Scan #1',
     exploreKukoWay: 'Explore KUKO WAY →',
+    // The practitioner's guide on the "What to Expect" step.
+    guideNavLabel: 'On this page',
+    guideHandbookTitle: 'More from the Handbook',
   },
   feelBetterNow: {
     title: 'Feel Better Now',
@@ -272,6 +276,7 @@ const en: typeof bg = {
     backToFeelBetterNow: 'Back to Feel Better Now',
     partOfOrganReset: 'Part of "Organ Reset"',
     stepsComingSoon: 'Instructions for this practice are not published yet.',
+    discomfortLink: 'What to do if you experience discomfort →',
   },
   disclaimer: {
     text: 'This document is a translation and brand adaptation of the original supplied material. It is intended for educational purposes and does not replace medical diagnosis, treatment, or consultation with a qualified healthcare professional.',

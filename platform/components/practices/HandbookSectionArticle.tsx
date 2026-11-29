@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { localize, type HandbookParagraph, type StartHereSection } from '@/modules/kuko-way/types';
 import { handbookSectionHref } from '@/modules/kuko-way/handbook';
@@ -92,6 +93,8 @@ export function HandbookSectionArticle({
   prev,
   next,
   end,
+  lead,
+  articleHeading,
 }: {
   section: StartHereSection;
   locale: Locale;
@@ -102,10 +105,17 @@ export function HandbookSectionArticle({
   next?: StartHereSection;
   // Shown in place of "next" on the last chapter.
   end?: { href: string; label: string };
+  // Content shown between the title and the chapter (the practitioner's
+  // guide on the "What to Expect" step).
+  lead?: ReactNode;
+  // With `lead`: the chapter then sits under its own anchored h2 (and its
+  // subsection titles become h3), so the page keeps one heading outline.
+  articleHeading?: { id: string; title: string };
 }) {
   const t = getT(locale);
   const title = localize(section.title, locale);
   const forward = next ? { href: handbookSectionHref(next), label: localize(next.title, locale).value } : end;
+  const SubHeading = articleHeading ? 'h3' : 'h2';
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-8 sm:gap-10">
@@ -121,7 +131,22 @@ export function HandbookSectionArticle({
         </header>
       </div>
 
-      <article className="flex flex-col gap-8 sm:gap-10">
+      {lead}
+
+      <article
+        id={articleHeading?.id}
+        aria-labelledby={articleHeading ? `${articleHeading.id}-title` : undefined}
+        className={
+          articleHeading
+            ? 'flex scroll-mt-24 flex-col gap-8 border-t border-sand-200 pt-10 sm:gap-10 sm:pt-12'
+            : 'flex flex-col gap-8 sm:gap-10'
+        }
+      >
+        {articleHeading && (
+          <h2 id={`${articleHeading.id}-title`} className="text-balance font-serif text-2xl leading-snug text-ink-900 sm:text-3xl">
+            {articleHeading.title}
+          </h2>
+        )}
         {section.paragraphs && (
           <div className="flex flex-col gap-5">
             <Paragraphs paragraphs={section.paragraphs} locale={locale} />
@@ -137,9 +162,9 @@ export function HandbookSectionArticle({
                 : 'flex flex-col gap-4 border-t border-sand-200 pt-8 sm:pt-10'
             }
           >
-            <h2 className="text-balance text-xl font-semibold leading-snug text-ink-900">
+            <SubHeading className="text-balance text-xl font-semibold leading-snug text-ink-900">
               {localize(sub.title, locale).value}
-            </h2>
+            </SubHeading>
             <Paragraphs paragraphs={sub.paragraphs} locale={locale} />
           </section>
         ))}

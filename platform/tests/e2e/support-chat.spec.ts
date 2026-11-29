@@ -174,6 +174,35 @@ test.describe('support chat', () => {
     await expect(lastReply(page)).toContainText('Не съм сигурен, че разбрах');
   });
 
+  test('gives the 112 guidance and quotes the practitioner’s guide, with its section, in both languages', async ({ page, context, baseURL }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openChat(page);
+    await ask(page, 'When should I call 112?');
+    await expect(lastReply(page)).toContainText('seek emergency medical help (112)');
+    const care = lastReply(page).getByRole('link', { name: 'What to do if you experience discomfort' });
+    await expect(care).toHaveAttribute('href', '/practices/start-here/kakvo-da-ochakvate#discomfort');
+
+    await ask(page, 'What are thought patterns?');
+    await expect(lastReply(page)).toContainText('From “Recognizing Thought Patterns”: When emotions run high');
+    await expect(lastReply(page).getByRole('link', { name: 'Read “Recognizing Thought Patterns”' })).toHaveAttribute(
+      'href',
+      '/practices/start-here/kakvo-da-ochakvate#mental',
+    );
+
+    await context.addCookies([{ name: 'ptd_locale', value: 'bg', url: baseURL! }]);
+    await openChat(page);
+    await ask(page, 'Какво да направя, ако усетя дискомфорт?');
+    await expect(lastReply(page)).toContainText('От „Какво да направиш, ако усетиш дискомфорт“:');
+    await expect(lastReply(page).getByRole('link', { name: 'Прочети „Какво да направиш, ако усетиш дискомфорт“' })).toHaveAttribute(
+      'href',
+      '/practices/start-here/kakvo-da-ochakvate#discomfort',
+    );
+    await ask(page, 'Кога да потърся спешна помощ?');
+    await expect(lastReply(page)).toContainText('потърси спешна медицинска помощ (112)');
+    await lastReply(page).getByRole('link', { name: 'Какво да направиш, ако усетиш дискомфорт' }).click();
+    await expect(page).toHaveURL(`${baseURL}/practices/start-here/kakvo-da-ochakvate#discomfort`);
+  });
+
   test('uses readable, relative internal links', async ({ page, baseURL }) => {
     await openChat(page);
     await ask(page, 'Where can I find practices?');
