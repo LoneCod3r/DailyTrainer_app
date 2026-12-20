@@ -8,9 +8,9 @@ export const threeDayReset: ResetProgram = {
   slug: '3-days',
   order: 2,
   lengthDays: 3,
-  title: { bg: '3 Day Reset', en: '3 Day Reset' },
+  title: { bg: '3-дневен ресет', en: '3 Day Reset' },
   documents: placeholderDocuments(),
   introItems: [],
-  phases: [{ key: 'days', title: { bg: '3 Day Reset', en: '3 Day Reset' }, days: placeholderDays('3d', 1, 3) }],
+  phases: [{ key: 'days', title: { bg: '3-дневен ресет', en: '3 Day Reset' }, days: placeholderDays('3d', 1, 3) }],
   published: false,
 };

@@ -6,7 +6,6 @@ import { MembershipStatus } from '@/components/account/MembershipStatus';
 import { JoinButton } from '@/components/membership/JoinButton';
 import { getLocale } from '@/lib/i18n/get-locale';
 import { getT } from '@/lib/i18n/dictionaries';
-import { formatCurrency } from '@/lib/format-currency';
 import { isModeratorOnly } from '@/lib/permissions';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
@@ -154,22 +153,15 @@ export default async function MembershipPage({ searchParams }: { searchParams: {
                           <h2 className="mt-2 text-lg font-semibold text-ink-900">{plan.name}</h2>
                           {description && <p className="mt-2 max-w-xs text-sm leading-relaxed text-ink-500">{description}</p>}
                         </div>
-                        {/* Grouped and pushed to the bottom together (not
-                            just the button alone) so the price stays close
-                            to the action instead of a large gap opening up
-                            between them. The top border reads as deliberate
-                            structure (separating "what it is" from "price
-                            and action") rather than empty space when the
+                        {/* Pushed to the bottom (no price is shown — plans
+                            are no longer sold through the website). The top
+                            border reads as deliberate structure (separating
+                            "what it is" from the action) rather than empty
+                            space when the
                             card stretches taller than this plan's own
                             content — e.g. next to a longer "Your membership"
                             column. */}
                         <div className="mt-auto flex w-full flex-col items-center gap-3 border-t border-sand-200 pt-4">
-                          <p className="text-2xl font-semibold text-ink-900">
-                            {formatCurrency(plan.amount, plan.currency, locale)}{' '}
-                            <span className="text-sm font-normal text-ink-500">
-                              {t(plan.interval === 'year' ? 'account.membership.perYear' : 'account.membership.perMonth')}
-                            </span>
-                          </p>
                           <div className="w-full">
                             {plan.id === subscription?.membershipPlanId ? (
                               <Button disabled className="w-full justify-center">

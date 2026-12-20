@@ -846,6 +846,7 @@ const en: typeof bg = {
     laterTitle: 'Coming soon',
     laterDesc: 'Ways to continue with KUKO WAY after a program. Not available yet.',
     laterBadge: 'Coming soon',
+    monthlyMembership: 'Monthly membership',
     kinds: {
       PROGRAM: 'Reset Program',
       SUBSCRIPTION: 'Membership',

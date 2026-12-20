@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { clsx } from '@/lib/clsx';
-import { Container, Card, CardContent, Badge, Button, Alert } from '@/components/ui';
+import { Container, Card, CardContent, Badge, Button } from '@/components/ui';
 import { ProgressBar } from '@/components/practices/ProgressBar';
 import { Disclaimer } from '@/components/practices/Disclaimer';
 import { getLocale } from '@/lib/i18n/get-locale';
@@ -16,11 +16,8 @@ import { countCompletedDays, getCurrentDay, getDayStates, isProgramComplete } fr
 import { getCompletedItemIds } from '@/modules/programs/progress.service';
 import { hasProgramAccess } from '@/modules/commerce/entitlements.service';
 import { getProgramProduct } from '@/modules/commerce/catalog';
-import { PriceTag } from '@/components/commerce/PriceTag';
 import { ComingSoonButton } from '@/components/commerce/ComingSoonButton';
 import { features } from '@/lib/features';
-import { BuyProgramButton } from '@/components/commerce/BuyProgramButton';
-import { isProgramCheckoutAvailable, reconcileProgramPurchase } from '@/modules/commerce/checkout.service';
 
 export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
   const program = getVisibleProgram(params.slug);
@@ -29,32 +26,17 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
 
 // Program overview — public. Shows what the program is (documents, phases,
 // days). Day states and the "continue" action appear only for viewers with
-// access (server-checked via hasProgramAccess). Everyone else sees the
-// price and either the Stripe TEST MODE purchase action (when
-// isProgramCheckoutAvailable) or a calm, inert "Coming soon".
-//
-// After Stripe redirects back (?purchase=success&session_id=…), the page asks
-// Stripe server-side whether that checkout was actually paid and settles it
-// through the same rules as the webhook — the redirect alone grants nothing.
-export default async function ProgramOverviewPage({
-  params,
-  searchParams,
-}: {
-  params: { slug: string };
-  searchParams: { purchase?: string; session_id?: string };
-}) {
+// access (server-checked via hasProgramAccess). Everyone else sees a calm,
+// inert "not available" card. Programs are not sold through the website: no
+// price, purchase action or checkout is shown here.
+export default async function ProgramOverviewPage({ params }: { params: { slug: string } }) {
   const program = getVisibleProgram(params.slug);
   if (!program) notFound();
 
   const session = await getServerSession(authOptions);
   const locale = getLocale();
   const t = getT(locale);
-  const returnedFromPayment = searchParams.purchase === 'success';
-  if (returnedFromPayment && session?.user && searchParams.session_id) {
-    await reconcileProgramPurchase(session.user.id, searchParams.session_id);
-  }
   const access = await hasProgramAccess(session?.user, program.slug);
-  const checkoutOpen = isProgramCheckoutAvailable();
   const completed = access && session?.user ? await getCompletedItemIds(session.user.id, program.slug) : new Set<string>();
   const states = getDayStates(program, completed);
   const totalDays = states.size;
@@ -78,23 +60,9 @@ export default async function ProgramOverviewPage({
           {!program.published && <Badge tone="neutral">{t('resetPrograms.previewBadge')}</Badge>}
         </div>
         <h1 className="font-serif text-4xl text-ink-900 sm:text-5xl">{title}</h1>
-        {product && <p className="text-lg text-ink-700">{localize(product.tagline, locale).value}</p>}
+        {product?.tagline && <p className="text-lg text-ink-700">{localize(product.tagline, locale).value}</p>}
         {!program.published && <p className="text-sm text-ink-500">{t('resetPrograms.previewNote')}</p>}
       </header>
-
-      {returnedFromPayment &&
-        (access ? (
-          <Alert tone="success" title={t('purchase.successTitle')} data-testid="purchase-success" />
-        ) : (
-          <Alert tone="info" title={t('purchase.pendingTitle')} data-testid="purchase-pending">
-            {t('purchase.pendingDesc')}
-          </Alert>
-        ))}
-      {searchParams.purchase === 'cancelled' && !access && (
-        <Alert tone="info" title={t('purchase.cancelledTitle')} data-testid="purchase-cancelled">
-          {t('purchase.cancelledDesc')}
-        </Alert>
-      )}
 
       {access ? (
         <Card>
@@ -125,34 +93,13 @@ export default async function ProgramOverviewPage({
             </Link>
           </CardContent>
         </Card>
-      ) : checkoutOpen && product ? (
-        <Card>
-          <CardContent className="flex flex-col items-start gap-4" data-testid="program-purchase">
-            <div className="flex flex-wrap items-center gap-3">
-              <PriceTag product={product} locale={locale} t={t} size="lg" />
-              <Badge tone="warning">{t('purchase.testModeBadge')}</Badge>
-            </div>
-            {session?.user ? (
-              <BuyProgramButton programSlug={program.slug} describedBy="purchase-test-note" />
-            ) : (
-              <Link href={`/login?callbackUrl=${encodeURIComponent(`/practices/programs/${program.slug}`)}`}>
-                <Button size="lg">{t('purchase.loginToPurchase')} →</Button>
-              </Link>
-            )}
-            <p id="purchase-test-note" className="text-sm text-ink-500">
-              {t('purchase.testModeNote')}
-            </p>
-          </CardContent>
-        </Card>
       ) : (
         <Card className="bg-sand-50">
           <CardContent className="flex flex-col gap-2" data-testid="program-not-available">
-            {/* Price + an inactive action for review. Checkout is closed
-                (features.programCheckout) — the button has no handler and
-                cannot reach any payment route. */}
+            {/* An inactive action for review (no price is shown) — the
+                button has no handler and cannot reach any payment route. */}
             {features.pricingPreview && product && (
               <div className="flex flex-col items-start gap-3 pb-2">
-                <PriceTag product={product} locale={locale} t={t} size="lg" />
                 <ComingSoonButton label={t('pricing.comingSoon')} describedBy="program-availability" />
               </div>
             )}

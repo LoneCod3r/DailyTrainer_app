@@ -848,6 +848,7 @@ const bg = {
     laterTitle: 'Предстои',
     laterDesc: 'Начини да продължиш с KUKO WAY след програма. Все още не са налични.',
     laterBadge: 'Предстои',
+    monthlyMembership: 'Месечен абонамент',
     kinds: {
       PROGRAM: 'Програма за рестарт',
       SUBSCRIPTION: 'Членство',

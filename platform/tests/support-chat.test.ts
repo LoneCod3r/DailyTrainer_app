@@ -706,11 +706,12 @@ describe('FAQ content', () => {
 
   it('builds the program-choice answer from the catalog taglines', () => {
     const answer = FAQ.find((e) => e.id === 'chooseProgram')!.answer!;
-    for (const product of getCatalog().filter((p) => p.kind === 'PROGRAM')) {
+    for (const product of getCatalog().filter((p) => p.kind === 'PROGRAM' && p.tagline)) {
       const tagline = localize(product.tagline, 'en').value;
       expect(answer.en).toContain(`${product.title.en} – ${tagline.charAt(0).toLowerCase()}${tagline.slice(1)}`);
     }
-    expect(answer.bg).toContain('28-дневен ресет – флагманска програма');
+    // The 28 Day Reset has no tagline: it is listed by name alone.
+    expect(answer.bg).toContain('и 28-дневен ресет.');
     expect(answer.en).toContain('gradually moving on to longer, more structured programs');
     // Names no price: amounts belong to the pricing answer.
     expect(answer.bg + answer.en).not.toMatch(/€/);

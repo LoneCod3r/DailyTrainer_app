@@ -234,7 +234,7 @@ describe('programs and prices', () => {
   });
 
   it('indexes no program content, catalog entry or price', () => {
-    const programTexts = getCatalog().flatMap((p) => [p.title.bg, p.title.en ?? '', p.tagline.bg, p.tagline.en ?? '']);
+    const programTexts = getCatalog().flatMap((p) => [p.title.bg, p.title.en ?? '', p.tagline?.bg ?? '', p.tagline?.en ?? '']);
     const programTitles = getAllProgramsUnfiltered().flatMap((p) => [p.title.bg, p.title.en ?? '']);
     const indexed = PASSAGES.map((p) => `${p.title.bg}\n${p.title.en}\n${p.text.bg}\n${p.text.en}`).join('\n');
     for (const text of [...programTexts, ...programTitles].filter((t) => t.trim().length > 3)) {
