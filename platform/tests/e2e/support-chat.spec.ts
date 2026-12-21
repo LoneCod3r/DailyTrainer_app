@@ -454,39 +454,40 @@ test.describe('support chat', () => {
     await expect(bubbles(page)).toHaveCount(count);
   });
 
-  // The same catalog prices the Programs page shows (see pricing.spec.ts,
-  // which expects them visible on the server under test).
-  test('answers program price questions with the catalog prices and a relative Programs link', async ({ page, context, baseURL }) => {
+  // The site shows no program price (pricing.spec.ts checks the Programs page
+  // and the program overview), so Ted names no amounts either: it says the
+  // prices aren't published and points to the Programs page.
+  test('answers program price questions without quoting a price, with a relative Programs link', async ({ page, context, baseURL }) => {
+    const NO_AMOUNT = /€|\d+\s?(eur|bgn|лв)/i;
     await openChat(page);
     await ask(page, 'Any prices available?');
     const reply = lastReply(page);
-    await expect(reply).toContainText('The Reset Programs are one-time payments');
-    for (const price of ['1 Day Reset – €19', '3 Day Reset – €39', '7 Day Reset – €79', '28 Day Reset – €149']) {
-      await expect(reply).toContainText(price);
-    }
+    await expect(reply).toContainText('The Reset Program prices aren’t published on the site yet, so I can’t list them.');
+    await expect(reply).not.toContainText(NO_AMOUNT);
     await expect(reply).not.toContainText('confirmed pricing');
     const link = reply.getByRole('link', { name: 'See the programs' });
     await expect(link).toHaveAttribute('href', '/practices/programs');
     await ask(page, 'How much does the 28-day reset cost?');
-    await expect(lastReply(page)).toContainText('28 Day Reset – €149');
+    await expect(lastReply(page)).toContainText('aren’t published on the site yet');
+    await expect(lastReply(page)).not.toContainText(NO_AMOUNT);
     await ask(page, 'Where can I find programs?');
     await expect(lastReply(page)).toContainText('Programs section');
 
     await context.addCookies([{ name: 'ptd_locale', value: 'bg', url: baseURL! }]);
     await openChat(page);
     await ask(page, 'Колко струват програмите?');
-    await expect(lastReply(page)).toContainText('Програмите за рестарт се заплащат еднократно');
-    for (const price of [/Еднодневен ресет — 19\s€/, /3-дневен ресет — 39\s€/, /7-дневен ресет — 79\s€/, /28-дневен ресет — 149\s€/]) {
-      await expect(lastReply(page)).toContainText(price);
-    }
+    await expect(lastReply(page)).toContainText('Цените на програмите за рестарт все още не са публикувани в сайта');
+    await expect(lastReply(page)).not.toContainText(NO_AMOUNT);
     await expect(lastReply(page)).not.toContainText('Day Reset');
     await expect(lastReply(page)).not.toContainText('потвърдена');
     await expect(lastReply(page).getByRole('link', { name: 'Виж програмите' })).toHaveAttribute('href', '/practices/programs');
 
-    // The link leads to the page that shows the same prices.
+    // The link leads to the Programs page, which shows no price either.
     await lastReply(page).getByRole('link', { name: 'Виж програмите' }).click();
     await expect(page).toHaveURL(/\/practices\/programs$/);
-    await expect(page.getByTestId('program-tile-28-days').getByTestId('price-tag')).toContainText(/149\s€/);
+    await expect(page.getByTestId('program-tile-28-days')).toBeVisible();
+    await expect(page.getByTestId('price-tag')).toHaveCount(0);
+    await expect(page.getByRole('main')).not.toContainText(NO_AMOUNT);
   });
 
   test('answers practice-price questions with the honest practice-pricing reply', async ({ page, context, baseURL }) => {

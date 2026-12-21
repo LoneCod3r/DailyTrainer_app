@@ -177,7 +177,9 @@ test.describe('Programs page (EN)', () => {
   // The cover image shows the program name, so the card's text title is
   // visually hidden (sr-only) and the image sits directly below the top row
   // (day label and badge); the name stays in the link's accessible name.
-  test('every Reset Program card shows its own cover image in place of a visible title', async ({ page }) => {
+  // The English page uses the English banners (reset-<slug>-en.png); the
+  // Bulgarian test below checks the Bulgarian ones.
+  test('every Reset Program card shows its own English cover image in place of a visible title', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/practices/programs');
     await expect(page.getByTestId('future-product-monthly-membership').locator('img')).toHaveCount(0);
@@ -187,7 +189,7 @@ test.describe('Programs page (EN)', () => {
       const image = tile.locator('img');
       await expect(image).toHaveCount(1);
       await expect(image).toBeVisible();
-      await expect(image).toHaveAttribute('src', new RegExp(`reset-${slug}\\.png`));
+      await expect(image).toHaveAttribute('src', new RegExp(`reset-${slug}-en\\.png`));
       // Actually loaded, not a broken image.
       await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
       // The name is still announced, but not drawn as text.
@@ -293,7 +295,10 @@ test('Bulgarian: "Месечен абонамент" / "Очаквайте ск�
     // The image shows the name; the text title is for screen readers only.
     await expect(tile).toHaveAccessibleName(new RegExp(title));
     expect((await tile.getByText(title, { exact: true }).boundingBox())!.width).toBeLessThanOrEqual(1);
-    await expect(tile.locator('img')).toHaveAttribute('src', new RegExp(`reset-${slug}\\.png`));
+    // The Bulgarian banner (not the English "-en" one), actually loaded.
+    const image = tile.locator('img');
+    await expect(image).toHaveAttribute('src', new RegExp(`reset-${slug}\\.png`));
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     await expect(tile.getByText('Виж програмата →')).toBeVisible();
   }
   const longest = page.getByTestId('program-tile-28-days');

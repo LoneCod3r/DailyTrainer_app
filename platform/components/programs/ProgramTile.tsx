@@ -19,14 +19,28 @@ export const COMPACT_CARD_CLASS =
 // Cover images for compact tiles (Programs page only), by program slug,
 // shown right below the top row in place of the visible title (the image
 // carries the program name). Such a tile is taller than a tile without one.
-// Client-supplied banners, unchanged (all 1747×900); the frame trims only thin
-// strips of plain background, keeping the logo, lettering and figure whole.
+// One banner per language, picked by the active locale: the client-supplied
+// Bulgarian banners (unchanged) and English versions of them, identical but
+// for the lettering (all 1747×900). The frame trims only thin strips of plain
+// background, keeping the logo, lettering and figure whole.
 // Give a replaced image a new file name: optimised copies are cached by URL.
-const COMPACT_COVERS: Partial<Record<string, { src: string; position: string }>> = {
-  '1-day': { src: '/images/programs/reset-1-day.png', position: 'object-[50%_45%]' },
-  '3-days': { src: '/images/programs/reset-3-days.png', position: 'object-[50%_45%]' },
-  '7-days': { src: '/images/programs/reset-7-days.png', position: 'object-[50%_45%]' },
-  '28-days': { src: '/images/programs/reset-28-days.png', position: 'object-[50%_45%]' },
+const COMPACT_COVERS: Partial<Record<string, { src: Record<Locale, string>; position: string }>> = {
+  '1-day': {
+    src: { bg: '/images/programs/reset-1-day.png', en: '/images/programs/reset-1-day-en.png' },
+    position: 'object-[50%_45%]',
+  },
+  '3-days': {
+    src: { bg: '/images/programs/reset-3-days.png', en: '/images/programs/reset-3-days-en.png' },
+    position: 'object-[50%_45%]',
+  },
+  '7-days': {
+    src: { bg: '/images/programs/reset-7-days.png', en: '/images/programs/reset-7-days-en.png' },
+    position: 'object-[50%_45%]',
+  },
+  '28-days': {
+    src: { bg: '/images/programs/reset-28-days.png', en: '/images/programs/reset-28-days-en.png' },
+    position: 'object-[50%_45%]',
+  },
 };
 
 // One Reset Program in a list (programs index, Practice hub). Its tagline
@@ -80,7 +94,7 @@ export function ProgramTile({
         // grow too tall.
         <span className="relative my-2 block aspect-[2/1] w-full overflow-hidden rounded-xl xl:aspect-[16/9]">
           <Image
-            src={cover.src}
+            src={cover.src[locale]}
             alt=""
             fill
             // Rendered widths at the 112.5% root: ~206px (5 columns), ~350px (2 columns / phone).

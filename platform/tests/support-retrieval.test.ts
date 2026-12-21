@@ -204,7 +204,7 @@ describe('the FAQ stays first', () => {
     }
   });
 
-  it('leaves prices to the catalog-driven FAQ answer', () => {
+  it('leaves prices to the FAQ pricing answer', () => {
     const pricing = FAQ.find((e) => e.id === 'pricing')!;
     for (const q of ['Колко струват програмите?', 'Има ли цени?', 'How much does the 28-day reset cost?']) {
       const answer = answerQuestion(q);
@@ -226,7 +226,7 @@ describe('the FAQ stays first', () => {
 });
 
 // Programs point to the Programs page and prices stay with the FAQ's
-// catalog-driven answer; neither is ever quoted from the documentation.
+// pricing answer (which quotes no amount); neither is ever quoted from the documentation.
 describe('programs and prices', () => {
   afterEach(() => {
     vi.doUnmock('@/lib/features');
@@ -260,7 +260,7 @@ describe('programs and prices', () => {
   });
 
   it.each(['How much do the programs cost?', 'Колко струват програмите?', 'Is there a discount?', 'Има ли абонамент?', 'Is there a membership?'])(
-    'answers price, discount and subscription questions with the catalog-driven pricing answer: %s',
+    'answers price, discount and subscription questions with the FAQ pricing answer: %s',
     (question) => {
       const answer = answerQuestion(question);
       expect(answer.doc).toBeNull();
@@ -268,7 +268,7 @@ describe('programs and prices', () => {
     },
   );
 
-  it('follows the feature flags for prices, through the chat’s answer path', async () => {
+  it('gives the no-prices answer through the chat’s answer path, whichever flags are on', async () => {
     const load = async (flags: { pricingPreview: boolean; programsPreview: boolean; programCheckout: boolean }) => {
       vi.resetModules();
       vi.doMock('@/lib/features', async (importOriginal) => {
@@ -278,17 +278,16 @@ describe('programs and prices', () => {
       const { answerQuestion: ask } = await import('@/modules/support/retrieval');
       return ask('How much do the programs cost?').entry!.answer!;
     };
-    const shown = await load({ pricingPreview: true, programsPreview: true, programCheckout: false });
-    expect(shown.en).toContain('28 Day Reset – €149');
-    expect(shown.en).toContain('Purchasing isn’t open yet');
-
-    const checkout = await load({ pricingPreview: true, programsPreview: true, programCheckout: true });
-    expect(checkout.en).not.toContain('Purchasing isn’t open yet');
-    expect(checkout.en).not.toMatch(/you can (buy|purchase)|available to buy/i);
-
-    const hidden = await load({ pricingPreview: false, programsPreview: true, programCheckout: false });
-    expect(hidden.en).toMatch(/^The Reset Program prices aren’t published on the site yet/);
-    expect(hidden.bg + hidden.en).not.toMatch(/€/);
+    for (const flags of [
+      { pricingPreview: true, programsPreview: true, programCheckout: false },
+      { pricingPreview: true, programsPreview: true, programCheckout: true },
+      { pricingPreview: false, programsPreview: true, programCheckout: false },
+      { pricingPreview: false, programsPreview: false, programCheckout: false },
+    ]) {
+      const answer = await load(flags);
+      expect(answer.en, JSON.stringify(flags)).toMatch(/^The Reset Program prices aren’t published on the site yet/);
+      expect(answer.bg + answer.en).not.toMatch(/€|\d|you can (buy|purchase)|available to buy/i);
+    }
   });
 
   it('never recommends a program for a personal need', () => {
