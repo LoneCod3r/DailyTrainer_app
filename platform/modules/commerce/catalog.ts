@@ -37,7 +37,8 @@ export interface CatalogProduct {
   title: LocalizedText;
   // The client's own one-line role for each product (client chat price
   // table), with a direct English translation.
-  tagline: LocalizedText;
+  // Optional: a product without one shows its title alone.
+  tagline?: LocalizedText;
   prices: CatalogPrice[];
   // 'current' = part of the V1 lineup (checkout not open yet);
   // 'future'  = announced, not launching in V1.
@@ -79,7 +80,6 @@ export const CATALOG: CatalogProduct[] = [
     kind: 'PROGRAM',
     programSlug: '28-days',
     title: { bg: '28 Day Reset', en: '28 Day Reset' },
-    tagline: { bg: 'Флагманска програма', en: 'The flagship program' },
     prices: [eur(14900)],
     status: 'current',
   },

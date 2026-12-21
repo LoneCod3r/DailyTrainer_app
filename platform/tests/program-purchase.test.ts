@@ -84,76 +84,42 @@ beforeEach(() => {
   tx.entitlement.create.mockResolvedValue({ id: 'e1' });
 });
 
-describe('startProgramCheckout', () => {
-  it.each([
-    ['1-day', 'reset-1-day', 1900],
-    ['3-days', 'reset-3-days', 3900],
-    ['7-days', 'reset-7-days', 7900],
-    ['28-days', 'reset-28-days', 14900],
-  ])('%s: one-time Stripe Checkout at the catalog price', async (programSlug, productSlug, amount) => {
-    (prisma.purchase.create as any).mockResolvedValue({ id: 'p-new' });
-    stripeMock.checkout.sessions.create.mockResolvedValue({ id: 'cs_new', url: 'https://checkout.stripe.com/c/pay/cs_new' });
+describe('startProgramCheckout (permanently disabled)', () => {
+  it.each(['1-day', '3-days', '7-days', '28-days'])(
+    '%s: refused with DISABLED even with the feature flag and a Stripe test key',
+    async (programSlug) => {
+      featureState.programCheckout = true;
+      await expect(checkout.startProgramCheckout({ user: USER, programSlug, locale: 'en' })).rejects.toMatchObject({
+        code: 'DISABLED',
+      });
+      expect(prisma.purchase.create).not.toHaveBeenCalled();
+      expect(prisma.purchase.findFirst).not.toHaveBeenCalled();
+      expect(stripeMock.checkout.sessions.create).not.toHaveBeenCalled();
+      expect(stripeMock.checkout.sessions.retrieve).not.toHaveBeenCalled();
+    },
+  );
 
-    const { url } = await checkout.startProgramCheckout({ user: USER, programSlug, locale: 'en' });
-    expect(url).toContain('checkout.stripe.com');
-
-    // PENDING purchase first, with the server-side catalog amount.
-    expect((prisma.purchase.create as any).mock.calls[0][0].data).toMatchObject({
-      userId: 'u1',
-      courseId: productSlug,
-      amount,
-      currency: 'eur',
-      status: 'PENDING',
-    });
-
-    const [params, options] = stripeMock.checkout.sessions.create.mock.calls[0];
-    expect(params.mode).toBe('payment'); // never 'subscription'
-    expect(params.line_items).toHaveLength(1);
-    expect(params.line_items[0].price_data.unit_amount).toBe(amount);
-    expect(params.line_items[0].price_data.recurring).toBeUndefined();
-    expect(params.metadata).toEqual({ kind: 'program', purchaseId: 'p-new', userId: 'u1', productSlug, programSlug });
-    expect(options.idempotencyKey).toBe('program-checkout-p-new');
-    expect(params.success_url).toContain(`/practices/programs/${programSlug}?purchase=success&session_id={CHECKOUT_SESSION_ID}`);
-  });
-
-  it('is refused when checkout is disabled', async () => {
-    featureState.programCheckout = false;
-    await expect(checkout.startProgramCheckout({ user: USER, programSlug: '1-day', locale: 'en' })).rejects.toMatchObject({
-      code: 'DISABLED',
-    });
-    expect(stripeMock.checkout.sessions.create).not.toHaveBeenCalled();
-  });
-
-  it('cannot start a checkout for Community, Trainer or anything that is not a Reset Program', async () => {
+  it('is refused for Community, Trainer and unknown slugs too, without side effects', async () => {
     for (const slug of ['community', 'trainer', 'reset-28-days', 'nope']) {
       await expect(checkout.startProgramCheckout({ user: USER, programSlug: slug, locale: 'en' })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
+        code: 'DISABLED',
       });
     }
     expect(prisma.purchase.create).not.toHaveBeenCalled();
     expect(stripeMock.checkout.sessions.create).not.toHaveBeenCalled();
   });
 
-  it('refuses when the user already has access', async () => {
-    (prisma.entitlement.findFirst as any).mockResolvedValue({ id: 'e1' });
-    await expect(checkout.startProgramCheckout({ user: USER, programSlug: '7-days', locale: 'en' })).rejects.toMatchObject({
-      code: 'ALREADY_OWNED',
-    });
+  it('reports checkout as unavailable regardless of the feature flag', () => {
+    featureState.programCheckout = true;
+    expect(checkout.isProgramCheckoutAvailable()).toBe(false);
+    featureState.programCheckout = false;
+    expect(checkout.isProgramCheckoutAvailable()).toBe(false);
   });
 
-  it('reuses an open checkout instead of starting a second purchase', async () => {
-    (prisma.purchase.findFirst as any).mockResolvedValue({ ...pendingPurchase, courseId: 'reset-7-days' });
-    stripeMock.checkout.sessions.retrieve.mockResolvedValue({ status: 'open', url: 'https://checkout.stripe.com/existing' });
-    const { url } = await checkout.startProgramCheckout({ user: USER, programSlug: '7-days', locale: 'en' });
-    expect(url).toBe('https://checkout.stripe.com/existing');
-    expect(prisma.purchase.create).not.toHaveBeenCalled();
-  });
-
-  it('cancels the pending purchase if Stripe fails, so no orphan PENDING row stays', async () => {
-    (prisma.purchase.create as any).mockResolvedValue({ id: 'p-fail' });
-    stripeMock.checkout.sessions.create.mockRejectedValue(new Error('stripe down'));
-    await expect(checkout.startProgramCheckout({ user: USER, programSlug: '1-day', locale: 'en' })).rejects.toThrow();
-    expect((prisma.purchase.update as any).mock.calls[0][0]).toEqual({ where: { id: 'p-fail' }, data: { status: 'CANCELED' } });
+  it('does not touch existing entitlements', async () => {
+    await expect(checkout.startProgramCheckout({ user: USER, programSlug: '7-days', locale: 'en' })).rejects.toThrow();
+    expect(prisma.entitlement.updateMany).not.toHaveBeenCalled();
+    expect(tx.entitlement.create).not.toHaveBeenCalled();
   });
 });
 
@@ -265,26 +231,23 @@ describe('Stripe webhook events for Reset purchases', () => {
   });
 });
 
-describe('POST /api/programs/[slug]/checkout', () => {
+describe('POST /api/programs/[slug]/checkout (permanently disabled)', () => {
   const post = (slug: string) => checkoutRoute.POST(new Request('http://x', { method: 'POST' }), { params: { slug } });
 
-  it('requires a signed-in, email-verified, non-moderator user', async () => {
-    (getServerSession as any).mockResolvedValue(null);
-    expect((await post('1-day')).status).toBe(401);
-
-    (getServerSession as any).mockResolvedValue({ user: { id: 'u-r1', role: 'USER', emailVerified: null } });
-    expect((await post('1-day')).status).toBe(403);
-
-    (getServerSession as any).mockResolvedValue({ user: { id: 'u-r2', role: 'MODERATOR', emailVerified: new Date() } });
-    expect((await post('1-day')).status).toBe(403);
-    expect(stripeMock.checkout.sessions.create).not.toHaveBeenCalled();
-  });
-
-  it('returns 403 CHECKOUT_DISABLED when checkout is off', async () => {
-    featureState.programCheckout = false;
-    (getServerSession as any).mockResolvedValue({ user: { id: 'u-r3', role: 'USER', emailVerified: new Date() } });
+  it.each([
+    ['a visitor', null],
+    ['a verified member', { user: { id: 'u-r1', role: 'USER', emailVerified: new Date() } }],
+    ['an unverified member', { user: { id: 'u-r2', role: 'USER', emailVerified: null } }],
+    ['a moderator', { user: { id: 'u-r3', role: 'MODERATOR', emailVerified: new Date() } }],
+    ['an admin', { user: { id: 'u-r4', role: 'ADMIN', emailVerified: new Date() } }],
+  ])('returns 403 CHECKOUT_DISABLED for %s, even with the feature flag on', async (_who, session) => {
+    featureState.programCheckout = true;
+    (getServerSession as any).mockResolvedValue(session);
     const res = await post('1-day');
     expect(res.status).toBe(403);
     expect((await res.json()).error.code).toBe('CHECKOUT_DISABLED');
+    expect(prisma.purchase.create).not.toHaveBeenCalled();
+    expect(stripeMock.checkout.sessions.create).not.toHaveBeenCalled();
+    expect(stripeMock.customers.create).not.toHaveBeenCalled();
   });
 });

@@ -11,7 +11,7 @@ export const oneDayReset: ResetProgram = {
   slug: '1-day',
   order: 1,
   lengthDays: 1,
-  title: { bg: '1 Day Reset', en: '1 Day Reset' },
+  title: { bg: 'Еднодневен ресет', en: '1 Day Reset' },
   documents: placeholderDocuments(),
   introItems: [
     {
@@ -25,7 +25,7 @@ export const oneDayReset: ResetProgram = {
   phases: [
     {
       key: 'day',
-      title: { bg: '1 Day Reset', en: '1 Day Reset' },
+      title: { bg: 'Еднодневен ресет', en: '1 Day Reset' },
       days: [
         {
           day: 1,

@@ -3,8 +3,10 @@ import { ADMIN_USER, AUTH_STORAGE_STATE } from './fixtures/data';
 import { loginViaUi } from './fixtures/auth-helpers';
 
 // V1: the legacy "KUKO WAY Premium" €29.99/month plan is not a current
-// product. Membership sales are closed (lib/features.ts); Community is a
-// future product. Existing subscribers are untouched and still recognised.
+// product. Membership sales are closed (lib/features.ts); the website only
+// announces a monthly membership as "Coming soon" (no price, no link) and no
+// longer offers KUKO WAY Community. Existing subscribers are untouched and
+// still recognised.
 const SALES_OPEN = process.env.NEXT_PUBLIC_FEATURE_MEMBERSHIP_SALES === 'true';
 
 test.describe('Legacy membership plan is not sold (visitors)', () => {
@@ -34,19 +36,25 @@ test.describe('Legacy membership plan is not sold (visitors)', () => {
     await expect(page.getByRole('main')).not.toContainText(/29[.,]99/);
   });
 
-  test('Reset prices are unchanged and Community stays "coming later"', async ({ page }) => {
+  test('the Programs page sells nothing: no prices, and the monthly membership is only announced', async ({ page }) => {
     await page.goto('/practices/programs');
-    for (const [slug, price] of [
-      ['1-day', '€19'],
-      ['3-days', '€39'],
-      ['7-days', '€79'],
-      ['28-days', '€149'],
-    ]) {
-      await expect(page.getByTestId(`program-tile-${slug}`).getByTestId('price-tag')).toContainText(price);
+    for (const slug of ['1-day', '3-days', '7-days', '28-days']) {
+      const tile = page.getByTestId(`program-tile-${slug}`);
+      await expect(tile).toBeVisible();
+      await expect(tile.getByTestId('price-tag')).toHaveCount(0);
+      await expect(tile).not.toContainText('€');
     }
-    const community = page.getByTestId('future-product-community');
-    await expect(community.getByRole('button', { name: 'Coming soon' })).toBeDisabled();
-    await expect(page.getByRole('main')).not.toContainText('KUKO WAY Premium');
+    // The monthly membership is "Coming soon" only: no price, no link, no
+    // active checkout — and the old Community offer is gone.
+    const membership = page.getByTestId('future-product-monthly-membership');
+    await expect(membership.getByRole('heading', { name: 'Monthly membership' })).toBeVisible();
+    await expect(membership.getByRole('button', { name: 'Coming soon' })).toBeDisabled();
+    await expect(membership.getByRole('link')).toHaveCount(0);
+    await expect(membership).not.toContainText(/€|\/\s?(month|year)/);
+    await expect(page.getByTestId('future-product-community')).toHaveCount(0);
+    const main = page.getByRole('main');
+    await expect(main).not.toContainText('KUKO WAY Premium');
+    await expect(main).not.toContainText('KUKO WAY Community');
   });
 });
 

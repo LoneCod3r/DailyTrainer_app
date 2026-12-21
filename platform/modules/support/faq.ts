@@ -182,8 +182,11 @@ function chooseProgram(): Text {
     const items = getCatalog()
       .filter((product) => product.kind === 'PROGRAM')
       .map((product) => {
+        const name = programName(product.slug, localize(product.title, locale).value, locale);
+        // A product without a tagline is listed by name alone.
+        if (!product.tagline) return name;
         const tagline = localize(product.tagline, locale).value;
-        return `${programName(product.slug, localize(product.title, locale).value, locale)} – ${tagline.charAt(0).toLowerCase()}${tagline.slice(1)}`;
+        return `${name} – ${tagline.charAt(0).toLowerCase()}${tagline.slice(1)}`;
       });
     return `${items.slice(0, -1).join(', ')} ${and} ${items[items.length - 1]}`;
   };
