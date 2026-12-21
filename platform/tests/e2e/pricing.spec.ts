@@ -108,7 +108,12 @@ test.describe('Programs page (EN)', () => {
     await expect(main).not.toContainText(/buy now|join now|subscribe/i);
   });
 
-  test('on a large desktop the five cards share one row with equal size', async ({ page }) => {
+  // The 28 Day Reset card carries a cover image below its title, so it is
+  // taller than the other four; those keep one shared height (the taller card
+  // must not stretch the row).
+  test('on a large desktop the five cards share one row with equal width; only the 28 Day Reset card is taller', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/practices/programs');
     const ids = ['future-product-monthly-membership', ...PROGRAMS_EN.map(([slug]) => `program-tile-${slug}`)];
@@ -117,8 +122,46 @@ test.describe('Programs page (EN)', () => {
     for (const box of boxes) {
       expect(box).not.toBeNull();
       expect(Math.abs(box!.y - first!.y)).toBeLessThanOrEqual(1);
-      expect(Math.abs(box!.height - first!.height)).toBeLessThanOrEqual(1);
       expect(Math.abs(box!.width - first!.width)).toBeLessThanOrEqual(1);
+    }
+    const reset28 = boxes[ids.indexOf('program-tile-28-days')]!;
+    for (const [i, box] of boxes.entries()) {
+      if (ids[i] === 'program-tile-28-days') continue;
+      expect(Math.abs(box!.height - first!.height)).toBeLessThanOrEqual(1);
+    }
+    expect(reset28.height).toBeGreaterThan(first!.height + 1);
+  });
+
+  test('the 28 Day Reset card shows its cover image directly below the title', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/practices/programs');
+    const tile = page.getByTestId('program-tile-28-days');
+    const image = tile.locator('img');
+    await expect(image).toHaveCount(1);
+    await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute('src', /28-day-reset/);
+    // Actually loaded, not a broken image.
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+
+    const [card, title, img, phases] = await Promise.all([
+      tile.boundingBox(),
+      tile.getByText('28 Day Reset', { exact: true }).boundingBox(),
+      image.boundingBox(),
+      tile.getByText('Reconnect · Reset').boundingBox(),
+    ]);
+    // Below the title, above the phases, inside the card's width.
+    expect(img!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 1);
+    expect(img!.y - (title!.y + title!.height)).toBeLessThan(40);
+    expect(phases!.y).toBeGreaterThanOrEqual(img!.y + img!.height - 1);
+    expect(img!.x).toBeGreaterThanOrEqual(card!.x);
+    expect(img!.x + img!.width).toBeLessThanOrEqual(card!.x + card!.width);
+    // Clearly visible: most of the card's width, and a real height.
+    expect(img!.width).toBeGreaterThan(card!.width * 0.8);
+    expect(img!.height).toBeGreaterThan(80);
+
+    // The other program cards carry no image.
+    for (const [slug] of PROGRAMS_EN.filter(([slug]) => slug !== '28-days')) {
+      await expect(page.getByTestId(`program-tile-${slug}`).locator('img')).toHaveCount(0);
     }
   });
 
