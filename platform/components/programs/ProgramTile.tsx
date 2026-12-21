@@ -16,12 +16,17 @@ import type { DictKey } from '@/lib/i18n/dictionaries';
 export const COMPACT_CARD_CLASS =
   'flex h-full min-h-[14rem] flex-col items-center gap-2 rounded-2xl border px-3 py-4 text-center';
 
-// Cover photos for compact tiles (Programs page only), by program slug,
-// shown directly below the title. Such a tile is taller than the others.
+// Cover images for compact tiles (Programs page only), by program slug,
+// shown right below the top row in place of the visible title (the image
+// carries the program name). Such a tile is taller than a tile without one.
+// Client-supplied banners, unchanged (all 1747×900); the frame trims only thin
+// strips of plain background, keeping the logo, lettering and figure whole.
+// Give a replaced image a new file name: optimised copies are cached by URL.
 const COMPACT_COVERS: Partial<Record<string, { src: string; position: string }>> = {
-  // Client-supplied banner, unchanged (1747×900); the frame trims only thin
-  // strips of plain background, keeping the figure and the lettering whole.
-  '28-days': { src: '/images/programs/28-day-reset.png', position: 'object-[50%_45%]' },
+  '1-day': { src: '/images/programs/reset-1-day.png', position: 'object-[50%_45%]' },
+  '3-days': { src: '/images/programs/reset-3-days.png', position: 'object-[50%_45%]' },
+  '7-days': { src: '/images/programs/reset-7-days.png', position: 'object-[50%_45%]' },
+  '28-days': { src: '/images/programs/reset-28-days.png', position: 'object-[50%_45%]' },
 };
 
 // One Reset Program in a list (programs index, Practice hub). Its tagline
@@ -56,7 +61,16 @@ export function ProgramTile({
   );
   const body = (
     <>
-      <span className={clsx('font-serif text-ink-900', compact ? 'text-lg leading-snug' : 'text-3xl leading-tight')}>
+      <span
+        className={clsx(
+          'font-serif text-ink-900',
+          compact ? 'text-lg leading-snug' : 'text-3xl leading-tight',
+          // The cover image already shows the program name, so the title is
+          // visually hidden there; screen readers still get it (the image is
+          // decorative, alt="") and it stays the link's name in both languages.
+          cover && 'sr-only',
+        )}
+      >
         {localize(program.title, locale).value}
       </span>
       {cover && (
@@ -118,7 +132,11 @@ export function ProgramTile({
     >
       {header}
       {compact ? (
-        <div className={clsx('flex flex-1 flex-col items-center justify-center gap-2', cover && 'self-stretch')}>{body}</div>
+        // With a cover the body starts right below the top row, so the images
+        // line up across a row; any spare height goes above the action.
+        <div className={clsx('flex flex-1 flex-col items-center gap-2', cover ? 'self-stretch justify-start' : 'justify-center')}>
+          {body}
+        </div>
       ) : (
         body
       )}
