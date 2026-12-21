@@ -6,11 +6,9 @@
 // navigation from components/layout/nav.ts). Facts about KUKO WAY itself
 // come from the approved handbook (modules/kuko-way/content/start-here.ts)
 // and the practice overview, never from elsewhere. No prices, policies or contact
-// details are written here: the program prices are read from the catalog
-// under the same feature flags as the Programs page (see programPricing),
-// and the contact address comes from the admin settings at runtime.
-import { features } from '@/lib/features';
-import { formatCurrency } from '@/lib/format-currency';
+// details are written here: no program price is quoted, as the site shows
+// none (see programPricing), and the contact address comes from the admin
+// settings at runtime.
 import type { Locale } from '@/lib/i18n/locale';
 import { getCatalog } from '@/modules/commerce/catalog';
 import { localize } from '@/modules/kuko-way/types';
@@ -120,56 +118,23 @@ function programName(slug: string, title: string, locale: Locale): string {
   return (locale === 'bg' && PROGRAM_NAMES_BG[slug]) || title;
 }
 
-// The Reset Program prices, exactly as the Programs page shows them: from
-// the catalog (modules/commerce/catalog.ts, the single source of displayed
-// prices), formatted like PriceTag. The page shows them only while
-// `pricingPreview` is on and the program tiles are visible, which, with no
-// program published yet, takes `programsPreview` (modules/programs/service).
-// Otherwise the site shows no program price anywhere (the program overview
-// gates its price on `pricingPreview` too), so the answer says so plainly,
-// names no amounts and points to the page. A test guards the "no program
-// published yet" assumption. While checkout is off, it repeats the page's
-// note that purchasing isn't open yet.
+// The Reset Program prices. The site shows no program price anywhere (the
+// Programs page and the program overviews show none, whatever the feature
+// flags say), so the answer names no amounts, says so plainly and points to
+// the Programs page. Tests guard both the answer and the pages.
 function programPricing(): Text {
-  const showPrices = features.pricingPreview && features.programsPreview;
-  if (!showPrices) {
-    return {
-      bg: 'Цените на програмите за рестарт все още не са публикувани в сайта, затова не мога да ги посоча. Програмите се заплащат еднократно – не са абонамент. Актуалната информация е на страницата „Програми“.',
-      en: 'The Reset Program prices aren’t published on the site yet, so I can’t list them. The programs are one-time payments, not subscriptions. The Programs page has the current information.',
-    };
-  }
-  const list = (locale: Locale, and: string) => {
-    const items = getCatalog()
-      .filter((product) => product.kind === 'PROGRAM')
-      .map(
-        (product) =>
-          `${programName(product.slug, localize(product.title, locale).value, locale)} ${locale === 'bg' ? '—' : '–'} ${formatCurrency(product.prices[0].amount, product.prices[0].currency, locale, { trimZeroCents: true })}`,
-      );
-    return `${items.slice(0, -1).join(', ')} ${and} ${items[items.length - 1]}`;
-  };
-  const closed = !features.programCheckout;
   return {
-    bg: `Програмите за рестарт се заплащат еднократно: ${list('bg', 'и')}.${closed ? ' Покупките все още не са отворени – цените са показани за преглед.' : ''} Виж ги на страницата „Програми“.`,
-    en: `The Reset Programs are one-time payments: ${list('en', 'and')}.${closed ? ' Purchasing isn’t open yet – the prices are shown for preview.' : ''} See them on the Programs page.`,
+    bg: 'Цените на програмите за рестарт все още не са публикувани в сайта, затова не мога да ги посоча. Програмите се заплащат еднократно – не са абонамент. Актуалната информация е на страницата „Програми“.',
+    en: 'The Reset Program prices aren’t published on the site yet, so I can’t list them. The programs are one-time payments, not subscriptions. The Programs page has the current information.',
   };
 }
 
-// Where a program's price appears before paying: the Programs page and the
-// program's own page, under the same flags as programPricing (the overview
-// gates its price on `pricingPreview` too). It names no amounts and never
-// says purchasing is open: in production a purchase button can still read
-// "Coming soon" (checkout also needs a Stripe test key, server-side only).
+// Where a program's price appears before paying. As above, no program price
+// is published, so it names no amounts and never says purchasing is open.
 function priceBeforePaying(): Text {
-  if (!(features.pricingPreview && features.programsPreview)) {
-    return {
-      bg: 'Цените на програмите все още не са публикувани в сайта. Когато бъдат, ще ги виждаш на страницата „Програми“ и на страницата на всяка програма – преди каквато и да е стъпка за плащане.',
-      en: 'Program prices aren’t published on the site yet. Once they are, you’ll see them on the Programs page and on each program’s own page – before any payment step.',
-    };
-  }
-  const closed = !features.programCheckout;
   return {
-    bg: `Цената на всяка програма е показана на страницата „Програми“ и на страницата на самата програма – преди каквато и да е стъпка за плащане. Плащането е еднократно, програмите не са абонамент.${closed ? ' Покупките все още не са отворени – цените са показани за преглед.' : ''}`,
-    en: `Every program shows its price on the Programs page and on its own page – before any payment step. The payment is one-time; the programs are not subscriptions.${closed ? ' Purchasing isn’t open yet – the prices are shown for preview.' : ''}`,
+    bg: 'Цените на програмите все още не са публикувани в сайта. Когато бъдат, ще ги виждаш на страницата „Програми“ и на страницата на всяка програма – преди каквато и да е стъпка за плащане.',
+    en: 'Program prices aren’t published on the site yet. Once they are, you’ll see them on the Programs page and on each program’s own page – before any payment step.',
   };
 }
 

@@ -573,64 +573,49 @@ describe('FAQ content', () => {
     expect(new Set(FAQ.map((e) => e.id)).size).toBe(FAQ.length);
   });
 
-  it('gives the Reset Program prices from the catalog, with the contact address and a relative Programs link', () => {
+  it('quotes no Reset Program price, with the contact address and a relative Programs link', () => {
     const pricing = FAQ.find((e) => e.id === 'pricing')!;
-    // Unit tests run outside production, where the Programs page shows the
-    // catalog prices (pricingPreview and programsPreview on, checkout off).
-    expect(pricing.answer!.en).toBe(
-      'The Reset Programs are one-time payments: 1 Day Reset – €19, 3 Day Reset – €39, 7 Day Reset – €79 and 28 Day Reset – €149. Purchasing isn’t open yet – the prices are shown for preview. See them on the Programs page.',
+    // The site shows no program price (the Programs page and the program
+    // overviews show none), so the answer says so and names no amounts.
+    expect(pricing.answer!.bg).toBe(
+      'Цените на програмите за рестарт все още не са публикувани в сайта, затова не мога да ги посоча. Програмите се заплащат еднократно – не са абонамент. Актуалната информация е на страницата „Програми“.',
     );
-    for (const [name, amount] of [
-      ['Еднодневен ресет', '19'],
-      ['3-дневен ресет', '39'],
-      ['7-дневен ресет', '79'],
-      ['28-дневен ресет', '149'],
-    ]) {
-      expect(pricing.answer!.bg).toMatch(new RegExp(`${name} — ${amount}\\s€`));
-    }
+    expect(pricing.answer!.en).toBe(
+      'The Reset Program prices aren’t published on the site yet, so I can’t list them. The programs are one-time payments, not subscriptions. The Programs page has the current information.',
+    );
     // The Bulgarian answer uses Bulgarian names, never the English ones.
     expect(pricing.answer!.bg).not.toMatch(/Day Reset/);
-    expect(pricing.answer!.bg).toContain('Програмите за рестарт се заплащат еднократно');
-    expect(pricing.answer!.bg).toContain('Покупките все още не са отворени');
-    expect(pricing.answer!.bg).toContain('страницата „Програми“');
     for (const text of [pricing.answer!.bg, pricing.answer!.en]) {
-      expect(text).not.toMatch(/confirmed|потвърдена/i);
+      expect(text).not.toMatch(/[€$\d]|\b(eur|bgn)\b|лв|confirmed|потвърдена|preview|преглед/i);
       // Programs only: no subscription periods, Community or Trainer prices.
-      expect(text).not.toMatch(/month|year|месец|година|190|1[ ,.]?490/);
+      expect(text).not.toMatch(/month|year|месец|година/);
     }
     expect(pricing.offerContact).toBe(true);
     expect(pricing.links).toEqual([{ href: '/practices/programs', label: { bg: 'Виж програмите', en: 'See the programs' } }]);
   });
 
-  it('keeps the pricing answer in step with the catalog, with Bulgarian names in Bulgarian only', () => {
-    const pricing = FAQ.find((e) => e.id === 'pricing')!;
-    const bgNames: Record<string, string> = {
-      'reset-1-day': 'Еднодневен ресет',
-      'reset-3-days': '3-дневен ресет',
-      'reset-7-days': '7-дневен ресет',
-      'reset-28-days': '28-дневен ресет',
-    };
+  it('never quotes a catalog price, in either language', () => {
+    const answers = FAQ.flatMap((e) => (e.answer ? [e.answer.bg, e.answer.en] : [])).join('\n');
     const programs = getCatalog().filter((p) => p.kind === 'PROGRAM');
-    expect(programs.map((p) => p.slug).sort()).toEqual(Object.keys(bgNames).sort());
+    expect(programs.map((p) => p.slug).sort()).toEqual(['reset-1-day', 'reset-28-days', 'reset-3-days', 'reset-7-days']);
     for (const product of programs) {
       // The catalog keeps its canonical English product names.
       expect(product.title.bg).toMatch(/^\d+ Day Reset$/);
       for (const locale of ['bg', 'en'] as const) {
         const price = formatCurrency(product.prices[0].amount, product.prices[0].currency, locale, { trimZeroCents: true });
-        const name = locale === 'bg' ? bgNames[product.slug] : localize(product.title, locale).value;
-        expect(pricing.answer![locale]).toContain(`${name} ${locale === 'bg' ? '—' : '–'} ${price}`);
+        expect(answers).not.toContain(price);
       }
     }
   });
 
-  it('contains no email addresses, URLs to other sites, or prices outside the pricing answer', () => {
+  it('contains no email addresses, URLs to other sites, or prices', () => {
     const texts = (entries: FaqEntry[]) => entries.flatMap((e) => (e.answer ? [e.answer.bg, e.answer.en] : [])).join('\n');
     const answers = texts(FAQ);
     expect(answers).not.toMatch(/[\w.+-]+@[\w-]+\.\w+/);
     expect(answers).not.toMatch(/https?:\/\//);
-    // Amounts only in the pricing answer (from the catalog). Digits elsewhere
-    // are program names ("7-дневен ресет") or the handbook's "15-minute".
-    expect(texts(FAQ.filter((e) => e.id !== 'pricing'))).not.toMatch(/[€$]|\b(eur|bgn)\b|лв/i);
+    // No amounts in any answer. Digits are program names ("7-дневен ресет")
+    // or the handbook's "15-minute".
+    expect(answers).not.toMatch(/[€$]|\b(eur|bgn)\b|лв/i);
     expect(FAQ.every((e) => e.links.every((l) => l.href.startsWith('/')))).toBe(true);
   });
 
@@ -725,49 +710,40 @@ describe('FAQ content', () => {
   });
 });
 
-// The pricing answer follows the same flags as the Programs page. Each case
-// reloads the FAQ with the flags it needs.
-describe('pricing answer under the feature flags', () => {
+// The price answers no longer depend on the feature flags: the site shows
+// no program price under any of them. Each case reloads the FAQ with the
+// flags it needs.
+describe('price answers under the feature flags', () => {
   afterEach(() => {
     vi.doUnmock('@/lib/features');
     vi.resetModules();
   });
 
-  async function pricingWith(flags: { pricingPreview: boolean; programsPreview: boolean; programCheckout: boolean }) {
+  type Flags = { pricingPreview: boolean; programsPreview: boolean; programCheckout: boolean };
+  async function faqWith(flags: Flags) {
     vi.resetModules();
     vi.doMock('@/lib/features', async (importOriginal) => {
       const actual = await importOriginal<typeof import('@/lib/features')>();
       return { features: { ...actual.features, ...flags } };
     });
-    const { FAQ: faq } = await import('@/modules/support/faq');
-    return faq.find((e) => e.id === 'pricing')!;
+    return import('@/modules/support/faq');
   }
+
+  // Every combination of the three flags.
+  const ALL_FLAGS: Flags[] = [false, true].flatMap((pricingPreview) =>
+    [false, true].flatMap((programsPreview) =>
+      [false, true].map((programCheckout) => ({ pricingPreview, programsPreview, programCheckout })),
+    ),
+  );
 
   // The questions from the Preview bug report, in both languages, all reach
   // this one answer, whichever flags are on.
   const QUESTIONS = ['Какви са цените на програмите?', 'Има ли цени?', 'What are the program prices?', 'Are there any prices?'];
 
-  it('lists the catalog prices as one-time payments while the Programs page shows them', async () => {
-    const pricing = await pricingWith({ pricingPreview: true, programsPreview: true, programCheckout: false });
-    const { matchFaq: match } = await import('@/modules/support/faq');
-    for (const q of QUESTIONS) expect(match(q)?.answer, q).toEqual(pricing.answer);
-    expect(pricing.answer!.bg).toMatch(
-      /^Програмите за рестарт се заплащат еднократно: Еднодневен ресет — 19\s€, 3-дневен ресет — 39\s€, 7-дневен ресет — 79\s€ и 28-дневен ресет — 149\s€\./,
-    );
-    expect(pricing.answer!.en).toMatch(
-      /^The Reset Programs are one-time payments: 1 Day Reset – €19, 3 Day Reset – €39, 7 Day Reset – €79 and 28 Day Reset – €149\./,
-    );
-    expect(pricing.links[0].href).toBe('/practices/programs');
-  });
-
-  it('says plainly that prices are not published while the Programs page hides them', async () => {
-    for (const flags of [
-      { pricingPreview: false, programsPreview: true, programCheckout: false },
-      { pricingPreview: true, programsPreview: false, programCheckout: false },
-      { pricingPreview: false, programsPreview: false, programCheckout: false },
-    ]) {
-      const pricing = await pricingWith(flags);
-      const { matchFaq: match } = await import('@/modules/support/faq');
+  it('says plainly that prices are not published, whichever flags are on', async () => {
+    for (const flags of ALL_FLAGS) {
+      const { FAQ: faq, matchFaq: match } = await faqWith(flags);
+      const pricing = faq.find((e) => e.id === 'pricing')!;
       for (const q of QUESTIONS) expect(match(q)?.answer, `${q} ${JSON.stringify(flags)}`).toEqual(pricing.answer);
       expect(pricing.answer!.bg).toBe(
         'Цените на програмите за рестарт все още не са публикувани в сайта, затова не мога да ги посоча. Програмите се заплащат еднократно – не са абонамент. Актуалната информация е на страницата „Програми“.',
@@ -781,47 +757,23 @@ describe('pricing answer under the feature flags', () => {
     }
   });
 
-  it('says where to check a price before paying, under the same flags', async () => {
-    const load = async (flags: { pricingPreview: boolean; programsPreview: boolean; programCheckout: boolean }) => {
-      await pricingWith(flags);
-      const { FAQ: faq } = await import('@/modules/support/faq');
-      return faq.find((e) => e.id === 'priceBeforePaying')!.answer!;
-    };
-    const shown = await load({ pricingPreview: true, programsPreview: true, programCheckout: false });
-    expect(shown.en).toContain('on the Programs page and on its own page – before any payment step');
-    expect(shown.en).toContain('Purchasing isn’t open yet');
-    expect(shown.bg).toContain('Покупките все още не са отворени');
-
-    // Checkout flag on: no "not open" note, and still no claim that buying is open.
-    const checkout = await load({ pricingPreview: true, programsPreview: true, programCheckout: true });
-    expect(checkout.en).not.toContain('Purchasing isn’t open yet');
-    expect(checkout.en).not.toMatch(/you can (buy|purchase)|available to buy/i);
-
-    for (const flags of [
-      { pricingPreview: false, programsPreview: true, programCheckout: false },
-      { pricingPreview: true, programsPreview: false, programCheckout: true },
-    ]) {
-      const hidden = await load(flags);
-      expect(hidden.en).toMatch(/^Program prices aren’t published on the site yet\./);
-      expect(hidden.bg).toMatch(/^Цените на програмите все още не са публикувани в сайта\./);
-      expect(hidden.bg + hidden.en).not.toMatch(/€/);
+  it('says where a price will appear before paying, naming no amount, whichever flags are on', async () => {
+    for (const flags of ALL_FLAGS) {
+      const { FAQ: faq } = await faqWith(flags);
+      const answer = faq.find((e) => e.id === 'priceBeforePaying')!.answer!;
+      expect(answer.en).toBe(
+        'Program prices aren’t published on the site yet. Once they are, you’ll see them on the Programs page and on each program’s own page – before any payment step.',
+      );
+      expect(answer.bg).toMatch(/^Цените на програмите все още не са публикувани в сайта\./);
+      expect(answer.bg + answer.en).not.toMatch(/€|you can (buy|purchase)|available to buy/i);
     }
   });
 
   it('relies on no program being published yet', async () => {
-    // With `programsPreview` off, the page shows only published programs.
-    // While none is published, it shows no program price at all, which the
-    // flag-off answer above states. Publishing a program makes that untrue:
-    // update programPricing (modules/support/faq.ts) before changing this.
+    // The price answers say the prices "aren't published yet". Publishing a
+    // program is the moment to revisit that wording: update programPricing
+    // and priceBeforePaying (modules/support/faq.ts) before changing this.
     const { getAllProgramsUnfiltered } = await import('@/modules/programs/service');
     expect(getAllProgramsUnfiltered().filter((p) => p.published).map((p) => p.slug)).toEqual([]);
-  });
-
-  it('drops the "purchasing isn’t open yet" note once checkout is on', async () => {
-    const pricing = await pricingWith({ pricingPreview: true, programsPreview: true, programCheckout: true });
-    expect(pricing.answer!.en).toContain('28 Day Reset – €149');
-    expect(pricing.answer!.en).not.toContain('Purchasing isn’t open yet');
-    expect(pricing.answer!.bg).not.toContain('Покупките все още не са отворени');
-    expect(pricing.answer!.bg).toMatch(/28-дневен ресет — 149\s€/);
   });
 });
