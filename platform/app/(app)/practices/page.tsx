@@ -3,8 +3,6 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Container } from '@/components/ui';
 import { clsx } from '@/lib/clsx';
-import { ProgramTile } from '@/components/programs/ProgramTile';
-import { getVisiblePrograms } from '@/modules/programs/service';
 import { getPracticeOverview } from '@/modules/kuko-way/service';
 import { localize } from '@/modules/kuko-way/types';
 import { WHAT_TO_EXPECT_HREF } from '@/modules/kuko-way/handbook';
@@ -45,13 +43,11 @@ const QUOTE_MARKS: Record<Locale, [string, string]> = {
 // practice/program → practice session. This page is the "category" level —
 // it deliberately does not attempt any recommendation logic yet.
 //
-// Redesigned (per design/UX audit) from a flat 6-card grid into two weighted
-// zones so Start Here reads as the entry point and 7/14/28 read as one
-// ascending journey rather than independent plans — instead of six visually
-// identical cards. Library isn't previewed here: it's already one tap away
-// via the Practices dropdown in the global nav and has its own
-// `/practices/library` page, so a third zone on this page would just repeat
-// that entry point.
+// Redesigned (per design/UX audit) from a flat 6-card grid so Start Here
+// reads as the entry point. The Reset Programs are shown only on their own
+// page (`/practices/programs`), and Library isn't previewed here either: both
+// are already one tap away in the global nav, so repeating them on this page
+// would just duplicate those entry points.
 export default function PracticesPage() {
   const locale = getLocale();
   const t = getT(locale);
@@ -174,21 +170,6 @@ export default function PracticesPage() {
             <h3 className="text-base font-semibold text-ink-900">{localize(overview.welcome.title, locale).value}</h3>
             <p className="mt-0.5 text-sm text-ink-500">{localize(overview.welcome.text, locale).value}</p>
           </div>
-        </div>
-      </section>
-
-      {/* Reset Programs (1 / 3 / 7 / 28 days) — each opens its own overview;
-          access to the days is checked server-side there. */}
-      <section className="flex flex-col gap-8 border-t border-sand-200 pt-10 sm:pt-14">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-link">{t('nav.practices')}</p>
-          <h2 className="mt-1 font-serif text-2xl text-ink-900 sm:text-3xl">{t('practices.programsTitle')}</h2>
-          <p className="mt-1 max-w-lg text-sm text-ink-500 sm:text-base">{t('practices.programsDesc')}</p>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {getVisiblePrograms().map((program) => (
-            <ProgramTile key={program.slug} program={program} locale={locale} t={t} />
-          ))}
         </div>
       </section>
     </Container>

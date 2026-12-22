@@ -75,6 +75,32 @@ test.describe('Practices — Reset Programs', () => {
     }
   });
 
+  for (const locale of ['bg', 'en'] as const) {
+    test(`the four programs are on the Programs page only, not on the Practice hub (${locale})`, async ({ page, context, baseURL }) => {
+      await context.addCookies([{ name: 'ptd_locale', value: locale, url: baseURL! }]);
+      const slugs = ['1-day', '3-days', '7-days', '28-days'];
+
+      await page.goto('/practices');
+      const main = page.getByRole('main');
+      // The rest of the hub is there: both entry tiles and the About section.
+      await expect(main.locator('a[href="/practices/start-here"]')).toBeVisible();
+      await expect(main.locator('a[href="/practices/feel-better-now"]')).toBeVisible();
+      await expect(main.getByTestId('practices-about')).toBeVisible();
+      await expect(main.locator('[data-testid^="program-tile-"]')).toHaveCount(0);
+      await expect(main.locator('a[href^="/practices/programs"]')).toHaveCount(0);
+      await expect(main.getByRole('heading', { name: locale === 'bg' ? 'Програми за рестарт' : 'Reset Programs' })).toHaveCount(0);
+
+      await page.goto('/practices/programs');
+      await expect(main.locator('[data-testid^="program-tile-"]')).toHaveCount(slugs.length);
+      for (const slug of slugs) {
+        const tile = page.getByTestId(`program-tile-${slug}`);
+        await expect(tile).toBeVisible();
+        await expect(tile).toHaveAttribute('href', `/practices/programs/${slug}`);
+        await expect(tile.locator('img')).toHaveAttribute('src', new RegExp(`reset-${slug}${locale === 'en' ? '-en' : ''}\\.png`));
+      }
+    });
+  }
+
   test('the retired 14-day program redirects to the programs overview', async ({ page }) => {
     await page.goto('/practices/programs/14-days');
     await expect(page).toHaveURL('/practices/programs');

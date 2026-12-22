@@ -2,7 +2,7 @@ import { test, expect } from './fixtures/base';
 
 // The Practice hub's "About the practice" section: the brochure introduction
 // and its five headed sections, beside the "welcome" photo with its quote and
-// welcome note — between the entry tiles and Reset Programs, in both languages.
+// welcome note — after the entry tiles, closing the page, in both languages.
 const expected = {
   bg: {
     heading: 'За практиката',
@@ -97,16 +97,18 @@ for (const locale of ['bg', 'en'] as const) {
     // Only this language's text (the brand name in the eyebrow aside).
     expect((await about.innerText()).replace(/KUKO WAY/g, '')).not.toMatch(want.otherLanguage);
 
-    // Still a single page title, and the section sits between the entry tiles
-    // and Reset Programs.
+    // Still a single page title; the section follows the entry tiles and is
+    // the last one on the page.
     await expect(page.locator('h1')).toHaveCount(1);
     const order = await page.getByRole('main').evaluate((main) => {
       const startHere = main.querySelector('a[href="/practices/start-here"]');
       const aboutEl = main.querySelector('[data-testid="practices-about"]');
-      const programs = main.querySelector('a[href^="/practices/programs/"]');
-      const follows = (a: Element | null, b: Element | null) =>
-        Boolean(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      return follows(startHere, aboutEl) && follows(aboutEl, programs);
+      return Boolean(
+        startHere &&
+          aboutEl &&
+          startHere.compareDocumentPosition(aboutEl) & Node.DOCUMENT_POSITION_FOLLOWING &&
+          !aboutEl.nextElementSibling,
+      );
     });
     expect(order).toBe(true);
   });
