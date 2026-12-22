@@ -51,7 +51,7 @@ export function PractitionerGuide({
   return (
     <div className="flex flex-col gap-10 sm:gap-12" data-testid="practitioner-guide">
       <nav aria-label={t('startHere.guideNavLabel')}>
-        <ul className="flex flex-wrap gap-2">
+        <ul className="grid auto-rows-fr grid-cols-2 gap-2">
           {[
             ...sections.map((section) => ({ href: `#${section.id}`, label: text(section.navLabel) })),
             { href: `#${GUIDE_HANDBOOK_ANCHOR}`, label: t('startHere.guideHandbookTitle') },
@@ -59,7 +59,7 @@ export function PractitionerGuide({
             <li key={item.href}>
               <a
                 href={item.href}
-                className="inline-flex rounded-full border border-sand-200 bg-surface px-3 py-1.5 text-sm font-medium text-link motion-safe:transition-colors hover:border-link/40 hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                className="flex h-full items-center justify-center text-balance rounded-full border border-sand-200 bg-surface px-3 py-1.5 text-center text-sm font-medium text-link max-[359px]:text-xs motion-safe:transition-colors hover:border-link/40 hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
               >
                 {item.label}
               </a>

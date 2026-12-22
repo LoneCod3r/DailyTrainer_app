@@ -1,6 +1,6 @@
-# DailyTrainer_app — KUKO WAY Platform
+# KUKO WAY
 
-This repository holds **KUKO WAY**, a standalone, independently-deployable
+This repository (`DailyTrainer_app`) holds **KUKO WAY**, a standalone, independently-deployable
 platform for body awareness and daily practice — guided Fascial Maneuvers,
 breathing and reset practices, educational content and personal progress —
 in Bulgarian (default) and English. It is designed as a calm practice space,
@@ -11,7 +11,9 @@ what is built, and what is not yet.
 
 **Production (test phase):** https://daily-trainer-app.vercel.app/ — see
 [Deployment and CI](#deployment-and-ci) for what is live and what is still
-limited (payments run in Stripe test mode only).
+limited. The website sells nothing: program purchases and membership
+subscriptions are disabled, and Stripe is used only for voluntary donations
+(in test mode).
 
 > This project has no connection to, dependency on, or shared infrastructure
 > with `app.humangarage.net` — that product was used only as a
@@ -23,9 +25,12 @@ limited (payments run in Stripe test mode only).
 ```
 platform/              The Next.js application (see platform/README.md)
 newsletter-templates/  Newsletter design explorations (static HTML, not used by the app)
-*.docx                 Planning documents (structure, prompts, security notes — Bulgarian/English)
-*.png/.webm            Reference screenshots and a short demo recording
+Expectations/          English translation of the client's "what to expect" practitioner guide
+qr-artwork/            Standalone QR artwork for the site URL (see qr-artwork/README.md; not used by the app)
 ```
+
+Planning documents, screenshots and recordings are kept outside version
+control.
 
 ## Main sections and user flow
 
@@ -33,10 +38,10 @@ newsletter-templates/  Newsletter design explorations (static HTML, not used by 
 | --- | --- |
 | **Home** | Entry point: a practice to start, the program in progress and personal progress at a glance. |
 | **Practice** | The handbook practices — *Start Here* (first steps), *Feel Better Now*, the searchable Library and the free videos. |
-| **Programs** | The Reset Programs (1, 3, 7 and 28 days) with prices, access and progress. |
+| **Programs** | The Reset Programs (1, 3, 7 and 28 days) as informational pages with access and progress, plus the *Monthly Membership – Coming Soon* card. No prices are shown. |
 | **Knowledge** (*Learn*, BG „Знание“) | Educational reference: the handbook's chapters on the body and fascia, and articles. |
 | **Journey** | Personal progress over time: practice statistics, programs, favorites, recent practice with check-ins, and private notes. |
-| **Profile** | The account: journey summary, purchased programs, settings (including password change) and billing. |
+| **Profile** | The account: journey summary, the programs the user has access to, settings (including password change) and billing. |
 
 Desktop shows Practice · Programs · Learn · Journey in the top bar (the logo
 leads Home); on mobile a bottom bar gives one-tap access to Home, Practice,
@@ -81,13 +86,14 @@ days with their materials; the 28 Day Reset is organized in four weekly
 phases (Release, Restore, Reconnect, Reset). Days open in sequence — the next
 day unlocks when the previous one is complete — and each day has an optional
 private reflection. Progress is shown on the program page, in Journey, in
-Profile and on Home.
+Profile and on Home. On the Programs page each program card shows its own
+banner, in Bulgarian or English according to the selected site language.
 
-**Payment and access to purchased content** — a program is bought with a
-one-time card payment; access is granted only after the payment is
-confirmed, appears in Profile ("Purchased programs"), and ends again if the
-payment is fully refunded. A user cannot buy a program they already have.
-Purchasing currently runs in **payment test mode only** (see *Next steps*).
+**Program access (no sales)** — programs are no longer sold through the
+website: the program checkout is disabled for every request, and the program
+pages show only an inactive "Coming soon" action. Existing access is
+preserved — users who already have a program (from an earlier test-mode
+purchase or an Admin grant) keep it, and it appears in Profile.
 
 **Accounts and security** — registration with email verification, password
 reset, bot protection (reCAPTCHA v3, honeypot, minimum fill time, an
@@ -99,7 +105,10 @@ other devices. Design in `platform/docs/auth-security.md`.
 
 **Community and support** — Discussions (threads, replies, moderation and
 reports), Courses (modules → lessons with progress), Meetings, a Blog, and
-voluntary one-off donations.
+voluntary one-off donations. **Ted**, the site's help assistant, answers
+common questions about the site from fixed, approved answers in the browser
+(no AI model or paid service). Ted quotes no program prices: it says they are
+not published and points to the Programs page.
 
 **Bulgarian and English** — the whole interface is available in both
 languages (Bulgarian by default), switchable at any time.
@@ -114,21 +123,25 @@ per page and keyboard-operable navigation. Form fields are linked to their
 labels, and icon-only controls (such as the account menu on phones) have an
 accessible name.
 
-## Programs and prices
+## Programs, membership and payments
 
-| Program | Price |
-| --- | --- |
-| 1 Day Reset | €19 (one-time) |
-| 3 Day Reset | €39 (one-time) |
-| 7 Day Reset | €79 (one-time) |
-| 28 Day Reset | €149 (one-time) |
+**Programs** — the four Reset Programs (1 Day, 3 Day, 7 Day and 28 Day Reset)
+are available as informational pages. No program prices are shown anywhere on
+the website, and programs cannot be bought through it.
 
-KUKO WAY **currently does not offer a membership or subscription plan.**
-*KUKO WAY Community* (subscription) and the *Trainer Program* are shown on the
-Programs page only as "Coming soon" (BG „Предстои“) and cannot be purchased.
+**Membership** — monthly membership will be managed through **Skool**, not
+through this website. The Skool community URL has not been provided yet, so
+the site does not link to it. Until then the Programs page shows a
+*Monthly Membership – Coming Soon* card (BG „Месечен абонамент“ /
+„Очаквайте скоро“) with no price, no link and an inactive action. Membership
+subscriptions through the website stay disabled (the `membershipSales`
+feature flag, off by default).
+
+**Payments** — Stripe is kept only for voluntary donations, which currently
+run in Stripe test mode.
 
 **Program content:** the functional foundation of the programs (structure,
-days, sequential access, progress, reflections, purchase and access) is
+days, sequential access, progress, reflections and access) is
 ready for the real content, but the actual program materials — videos,
 audio and texts — have not yet been provided and added. Until then every
 program item is a placeholder ("content coming soon").
@@ -137,15 +150,17 @@ program item is a placeholder ("content coming soon").
 
 - **Program content** — add the real videos, audio and texts to the four
   programs, and choose the hosting for program video and audio.
+- **Skool membership** — add the Skool community URL to the
+  *Monthly Membership* card once it is provided.
 - **Texts and terms** — final approval of the Bulgarian (and English)
-  wording; finalize the commercial and legal terms (pricing rules, VAT,
-  terms of sale, refunds, privacy) needed before real payments are enabled.
+  wording; finalize the legal terms (donation terms, privacy) needed before
+  real donations are enabled.
 - **Newsletter** — define the scope and provider, then build it (see the
   assessment in `platform/docs/v1-implementation-notes.md`).
 - **Production setup** — connect the `kukoway.com` domain, verify it for
-  outgoing email, and move payments from Stripe test mode to live mode (a
+  outgoing email, and move donations from Stripe test mode to live mode (a
   reviewed code change plus live Stripe configuration).
-- **Future stages** — KUKO WAY Community and the Trainer education program.
+- **Future stages** — the Trainer education program.
 
 ## Technology stack
 
@@ -158,7 +173,7 @@ program item is a placeholder ("content coming soon").
 | Auth           | NextAuth.js (credentials, JWT sessions)    |
 | Bot protection | Google reCAPTCHA v3 + honeypot + math challenge |
 | Email          | Nodemailer (any SMTP provider)             |
-| Payments       | Stripe (test mode)                         |
+| Payments       | Stripe (test mode; voluntary donations only) |
 | Testing        | Vitest (unit) + Playwright (e2e, incl. axe-core a11y) |
 | Hosting        | Vercel (functions in `fra1`) + Neon PostgreSQL (Frankfurt) |
 | CI             | GitHub Actions (Smoke Test; production DB migrations) |
@@ -177,7 +192,7 @@ show different languages for the same invoice:
 
 **Customer sync.** The app mirrors the selected app language onto the user's
 *existing* Stripe Customer as `preferred_locales: ['bg']` or `['en']`. It runs
-on checkout (Reset Programs, donations), Billing Portal access, and when a
+on donation checkout, Billing Portal access, and when a
 logged-in user switches language (`POST /api/account/locale`). It only updates
 when the value differs, never creates a Customer by itself, and a Stripe
 failure never blocks the user.
@@ -214,13 +229,17 @@ none is used here.
 - **Smoke Test (CI):** on every push and pull request to `main`: type check,
   lint, unit tests, production build and the full Playwright e2e suite against
   a throwaway PostgreSQL database.
-- **Latest verified state (8 October 2026):** commit `4251e43` deployed to
-  production (Vercel status *Ready*), and its Smoke Test run passed. The
-  production database is up to date (10 of 10 migrations applied).
+- **Latest verified state (21 December 2026):** commit `e75f20f` (pull
+  request #3) deployed to production (Vercel status *Success*), and its Smoke
+  Test run passed. No database migrations have been added since the last
+  verified migration check (8 October 2026, 10 of 10 migrations applied).
 
 Still limited in production at this stage:
 
-- payments run in **Stripe test mode** only — no real charges;
+- no program or membership sales; donations run in **Stripe test mode**
+  only — no real charges;
+- the Skool membership link is not on the site yet (the Skool URL has not
+  been provided);
 - the Reset Programs are shown through preview feature flags and their
   content is still placeholder;
 - outgoing email uses a temporary test sender until `kukoway.com` is verified

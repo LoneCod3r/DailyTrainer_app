@@ -5,6 +5,7 @@ import { switchLanguage } from './fixtures/language-helpers';
 // Content modules with type-only imports, so they load here as plain data.
 import { practitionerGuide } from '../../modules/kuko-way/content/practitioner-guide';
 import { startHereSections } from '../../modules/kuko-way/content/start-here';
+import { handbookSectionHref } from '../../modules/kuko-way/handbook';
 
 // The practitioner's guide "What to Expect on Your Journey Back to Yourself"
 // leads the Start Here "What to Expect" step; the handbook chapter follows,
@@ -168,6 +169,63 @@ for (const locale of ['bg', 'en'] as const) {
   });
 }
 
+// The client's banner opens the guide: one rendition per language (its title is
+// part of the artwork), whole, between the page title and the in-page links.
+test.describe('"What to Expect" banner', () => {
+  const BANNER = { bg: 'what-to-expect.png', en: 'what-to-expect-en.png' } as const;
+  const banner = (page: Page) => page.getByTestId('what-to-expect-banner');
+  const expectBanner = async (page: Page, locale: 'bg' | 'en') => {
+    await expect(banner(page)).toHaveCount(1);
+    await expect(banner(page)).toHaveAttribute('src', new RegExp(`${encodeURIComponent(`/practices/${BANNER[locale]}`)}&`));
+    await expect.poll(() => banner(page).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  };
+
+  for (const locale of ['bg', 'en'] as const) {
+    for (const width of [1280, 375]) {
+      test(`shows the ${locale} image uncropped under the title at ${width}px`, async ({ page, baseURL }) => {
+        await setLocale(page, locale, baseURL!);
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(PAGE);
+        await expectBanner(page, locale);
+        // Decorative: the h1 already says the title.
+        await expect(banner(page)).toHaveAttribute('alt', '');
+
+        const [box, title, nav, guide] = await Promise.all([
+          banner(page).boundingBox(),
+          page.getByRole('heading', { level: 1 }).boundingBox(),
+          page.getByRole('navigation', { name: UI[locale].nav }).boundingBox(),
+          page.getByTestId('practitioner-guide').boundingBox(),
+        ]);
+        expect(box!.y).toBeGreaterThan(title!.y + title!.height);
+        expect(box!.y + box!.height).toBeLessThan(nav!.y);
+        // As wide as the reading column, at the artwork's own shape.
+        expect(Math.abs(box!.x - guide!.x)).toBeLessThan(1);
+        expect(Math.abs(box!.width - guide!.width)).toBeLessThan(1);
+        expect(Math.abs(box!.width / box!.height - 1747 / 900)).toBeLessThan(0.02);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(1);
+      });
+    }
+
+    test(`is not on the other Start Here and Learn chapters (${locale})`, async ({ page, baseURL }) => {
+      await setLocale(page, locale, baseURL!);
+      for (const section of startHereSections.filter((s) => s.id !== 'what-to-expect')) {
+        const path = handbookSectionHref(section);
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(section.title[locale]!);
+        await expect(banner(page), path).toHaveCount(0);
+      }
+    });
+  }
+
+  test('follows the language switch', async ({ page }) => {
+    await page.goto(PAGE);
+    await expectBanner(page, 'en');
+    await switchLanguage(page, 'en', 'bg');
+    await expectBanner(page, 'bg');
+  });
+});
+
 test('follows the language switch on the same page', async ({ page }) => {
   await page.goto(`${PAGE}#discomfort`);
   const care = practitionerGuide.find((s) => s.id === 'discomfort')!;
@@ -183,6 +241,70 @@ test('follows the language switch on the same page', async ({ page }) => {
   await switchLanguage(page, 'bg', 'en');
   await expect(page.locator('#discomfort-title')).toHaveText(care.title.en!);
   await expect(page.getByTestId('guide-emergency')).toContainText(care.warning!.text.en!);
+});
+
+// The in-page links under the banner: an even two-column grid at every width.
+test.describe('in-page navigation grid', () => {
+  const LINKS = {
+    bg: ['Въведение', 'Физическо ниво', 'Ментално ниво', 'Емоционално ниво', 'Грижа и възстановяване', 'Подробно от наръчника'],
+    en: ['Introduction', 'Physical level', 'Mental level', 'Emotional level', 'Care and recovery', 'More from the Handbook'],
+  } as const;
+  const TARGETS = ['#introduction', '#physical', '#mental', '#emotional', '#discomfort', '#handbook'];
+
+  for (const locale of ['bg', 'en'] as const) {
+    for (const width of [320, 375, 768, 1280]) {
+      test(`six equal, centred buttons in two columns (${locale}, ${width}px)`, async ({ page, baseURL }) => {
+        await setLocale(page, locale, baseURL!);
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(PAGE);
+        const links = page.getByRole('navigation', { name: UI[locale].nav }).getByRole('link');
+        await expect(links).toHaveText([...LINKS[locale]]);
+        for (const [i, target] of TARGETS.entries()) {
+          await expect(links.nth(i)).toBeVisible();
+          await expect(links.nth(i)).toHaveAttribute('href', target);
+          await expect(page.locator(target)).toHaveCount(1);
+        }
+
+        // Measured in one go, once the web fonts have settled the text size.
+        const boxes = await links.evaluateAll(async (els) => {
+          await document.fonts.ready;
+          return els.map((el) => {
+            const box = el.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const text = range.getBoundingClientRect();
+            return {
+              x: box.x, y: box.y, width: box.width, height: box.height,
+              textLeft: text.left - box.left, textRight: box.right - text.right,
+              textTop: text.top - box.top, textBottom: box.bottom - text.bottom,
+            };
+          });
+        });
+        const [first] = boxes;
+        const gapX = boxes[1].x - (first.x + first.width);
+        const gapY = boxes[2].y - (first.y + first.height);
+        // Positive gaps, the same both ways: with the exact positions below,
+        // no two buttons can overlap.
+        expect(gapX).toBeGreaterThan(0);
+        expect(Math.abs(gapX - gapY)).toBeLessThan(1);
+        for (const [i, box] of boxes.entries()) {
+          const label = LINKS[locale][i];
+          expect(Math.abs(box.width - first.width), label).toBeLessThan(1);
+          expect(Math.abs(box.height - first.height), label).toBeLessThan(1);
+          // Reading order: left to right, then down.
+          expect(Math.abs(box.x - (first.x + (i % 2) * (first.width + gapX))), label).toBeLessThan(1);
+          expect(Math.abs(box.y - (first.y + Math.floor(i / 2) * (first.height + gapY))), label).toBeLessThan(1);
+          // The label is centred and stays inside, clear of the rounded ends.
+          expect(Math.abs(box.textLeft - box.textRight), label).toBeLessThan(2);
+          expect(Math.abs(box.textTop - box.textBottom), label).toBeLessThan(2);
+          expect(Math.min(box.textLeft, box.textRight), label).toBeGreaterThanOrEqual(8);
+          expect(Math.min(box.textTop, box.textBottom), label).toBeGreaterThanOrEqual(0);
+        }
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(1);
+      });
+    }
+  }
 });
 
 test.describe('practitioner\'s guide layout', () => {
