@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Container } from '@/components/ui';
@@ -5,6 +6,7 @@ import { HandbookSectionArticle } from '@/components/practices/HandbookSectionAr
 import { PractitionerGuide } from '@/components/practices/PractitionerGuide';
 import { getLocale } from '@/lib/i18n/get-locale';
 import { getT } from '@/lib/i18n/dictionaries';
+import type { Locale } from '@/lib/i18n/locale';
 import {
   getHandbookSectionBySlug,
   getPractitionerGuide,
@@ -12,6 +14,15 @@ import {
   getStartHereSectionBySlug,
 } from '@/modules/kuko-way/service';
 import { GUIDE_HANDBOOK_ANCHOR, handbookSectionHref, START_HERE_PHASES, WHAT_TO_EXPECT_ID } from '@/modules/kuko-way/handbook';
+
+// The "What to Expect" banner has its title baked into the artwork, so each
+// locale gets its own rendition (sources/credits:
+// public/images/practices/CREDITS.md). Give a replaced image a new file name:
+// optimised copies are cached by URL.
+const WHAT_TO_EXPECT_BANNER: Record<Locale, string> = {
+  bg: '/images/practices/what-to-expect.png',
+  en: '/images/practices/what-to-expect-en.png',
+};
 
 export function generateStaticParams() {
   return getStartHereSections().map((s) => ({ slug: s.slug }));
@@ -54,7 +65,27 @@ export default function StartHereSectionPage({ params }: { params: { slug: strin
         eyebrow={phase ? `${step} · ${t(phase.labelKey)}` : step}
         prev={sections[index - 1]}
         next={sections[index + 1]}
-        lead={withGuide ? <PractitionerGuide sections={getPractitionerGuide()} locale={locale} t={t} /> : undefined}
+        lead={
+          withGuide ? (
+            <>
+              {/* The guide's cover: the whole image at the reading column's
+                  width, never cropped. Decorative (alt=""): the page's h1
+                  already says its title. `sizes` is in px because the column
+                  (max-w-xl) is 648px at the site's 18px root font size. */}
+              <Image
+                src={WHAT_TO_EXPECT_BANNER[locale]}
+                alt=""
+                width={1747}
+                height={900}
+                priority
+                sizes="(min-width: 702px) 648px, 100vw"
+                className="block h-auto w-full rounded-2xl"
+                data-testid="what-to-expect-banner"
+              />
+              <PractitionerGuide sections={getPractitionerGuide()} locale={locale} t={t} />
+            </>
+          ) : undefined
+        }
         articleHeading={
           withGuide
             ? { id: GUIDE_HANDBOOK_ANCHOR, title: t('startHere.guideHandbookTitle'), note: t('startHere.guideHandbookNote') }
