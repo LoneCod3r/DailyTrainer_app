@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Reset Program one-time purchases (Stripe TEST MODE): checkout creation,
-// webhook settlement → Purchase + Entitlement, idempotency, failures and
-// refunds. Only the session, the database and Stripe are mocked.
+// Reset Programs are not sold through the website, and Stripe is used for
+// voluntary donations only: checkout always refuses, and no Stripe event may
+// create, grant, revoke or change program access. Only the session, the
+// database and Stripe are mocked.
 const featureState = { programCheckout: true };
 vi.mock('@/lib/features', () => ({
   features: {
@@ -16,11 +17,12 @@ vi.mock('@/lib/features', () => ({
   },
 }));
 
-const tx = { entitlement: { findFirst: vi.fn(), create: vi.fn() } };
+const tx = { entitlement: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() } };
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     purchase: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
-    entitlement: { findFirst: vi.fn(), updateMany: vi.fn() },
+    entitlement: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), upsert: vi.fn() },
+    donation: { findUnique: vi.fn(), updateMany: vi.fn() },
     paymentEvent: { findUnique: vi.fn(), create: vi.fn(), updateMany: vi.fn(), upsert: vi.fn() },
     user: { findUnique: vi.fn(), updateMany: vi.fn() },
     $transaction: vi.fn(async (arg: any) => (typeof arg === 'function' ? arg(tx) : Promise.all(arg))),
@@ -43,7 +45,6 @@ vi.mock('@/lib/stripe', () => ({
 const { prisma } = await import('@/lib/prisma');
 const { getServerSession } = await import('next-auth');
 const checkout = await import('@/modules/commerce/checkout.service');
-const purchases = await import('@/modules/commerce/purchases.service');
 const { handleWebhook } = await import('@/modules/payments/billing.service');
 const checkoutRoute = await import('@/app/api/programs/[slug]/checkout/route');
 
@@ -123,73 +124,9 @@ describe('startProgramCheckout (permanently disabled)', () => {
   });
 });
 
-describe('settleProgramPurchase (webhook / reconcile)', () => {
-  it('a paid session marks the Purchase SUCCEEDED and grants the program', async () => {
-    (prisma.purchase.findUnique as any).mockResolvedValue(pendingPurchase);
-    (prisma.purchase.updateMany as any).mockResolvedValue({ count: 1 });
-
-    expect(await purchases.settleProgramPurchase(paidSession())).toBe('settled');
-    expect((prisma.purchase.updateMany as any).mock.calls[0][0]).toMatchObject({
-      where: { id: 'p1' },
-      data: { status: 'SUCCEEDED', stripeCheckoutSessionId: 'cs_test_1', stripePaymentIntentId: 'pi_test_1' },
-    });
-    expect(tx.entitlement.create.mock.calls[0][0].data).toEqual({
-      userId: 'u1',
-      programSlug: '28-days',
-      source: 'PURCHASE',
-      purchaseId: 'p1',
-    });
-  });
-
-  it('is idempotent: a retried event creates no second Purchase update or Entitlement', async () => {
-    (prisma.purchase.findUnique as any).mockResolvedValue({ ...pendingPurchase, status: 'SUCCEEDED' });
-    (prisma.purchase.updateMany as any).mockResolvedValue({ count: 0 });
-    tx.entitlement.findFirst.mockResolvedValue({ id: 'e1' }); // already granted
-
-    expect(await purchases.settleProgramPurchase(paidSession())).toBe('already-settled');
-    expect(tx.entitlement.create).not.toHaveBeenCalled();
-  });
-
-  it('an unpaid (delayed) session grants nothing', async () => {
-    (prisma.purchase.findUnique as any).mockResolvedValue(pendingPurchase);
-    expect(await purchases.settleProgramPurchase(paidSession({ payment_status: 'unpaid' }))).toBe('not-paid');
-    expect(prisma.purchase.updateMany).not.toHaveBeenCalled();
-    expect(tx.entitlement.create).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['amount', { amount_total: 100 }],
-    ['currency', { currency: 'usd' }],
-    ['user', { metadata: { ...paidSession().metadata, userId: 'someone-else' } }],
-    ['product', { metadata: { ...paidSession().metadata, productSlug: 'reset-1-day' } }],
-    ['mode', { mode: 'subscription' }],
-    ['session', { id: 'cs_other' }],
-  ])('a %s mismatch grants nothing', async (_label, overrides) => {
-    (prisma.purchase.findUnique as any).mockResolvedValue(pendingPurchase);
-    expect(await purchases.settleProgramPurchase(paidSession(overrides))).toBe('mismatch');
-    expect(prisma.purchase.updateMany).not.toHaveBeenCalled();
-    expect(tx.entitlement.create).not.toHaveBeenCalled();
-  });
-
-  it('never resurrects a cancelled/failed/refunded purchase', async () => {
-    (prisma.purchase.findUnique as any).mockResolvedValue({ ...pendingPurchase, status: 'REFUNDED' });
-    (prisma.purchase.updateMany as any).mockResolvedValue({ count: 0 });
-    expect(await purchases.settleProgramPurchase(paidSession())).toBe('mismatch');
-    expect(tx.entitlement.create).not.toHaveBeenCalled();
-  });
-
-  it('the return-page reconcile uses the same rules, scoped to the signed-in user', async () => {
-    (prisma.purchase.findFirst as any).mockResolvedValueOnce({ ...pendingPurchase, userId: 'u2' });
-    stripeMock.checkout.sessions.retrieve.mockResolvedValue(paidSession());
-    (prisma.purchase.findUnique as any).mockResolvedValue(pendingPurchase);
-    await checkout.reconcileProgramPurchase('u2', 'cs_test_1');
-    // Session belongs to u1 → nothing granted to u2.
-    expect(tx.entitlement.create).not.toHaveBeenCalled();
-  });
-});
-
-describe('Stripe webhook events for Reset purchases', () => {
-  const event = (type: string, object: any, id = `evt_${type}`) => ({ id, type, data: { object } }) as any;
+describe('Stripe webhook events never touch program purchases or access', () => {
+  const event = (type: string, object: any) => ({ id: `evt_${type}`, type, data: { object } }) as any;
+  const charge = (refunded: boolean) => ({ object: 'charge', payment_intent: 'pi_test_1', refunded });
 
   beforeEach(() => {
     (prisma.paymentEvent.findUnique as any).mockResolvedValue(null);
@@ -198,36 +135,32 @@ describe('Stripe webhook events for Reset purchases', () => {
     (prisma.paymentEvent.create as any).mockResolvedValue({});
   });
 
-  it('checkout.session.completed (paid) → SUCCEEDED purchase + entitlement', async () => {
-    (prisma.purchase.findUnique as any).mockResolvedValue(pendingPurchase);
+  // Each event matches a stored purchase exactly — the case that used to
+  // grant access (PENDING) or end it (SUCCEEDED, on a full refund).
+  it.each([
+    ['checkout.session.completed', 'PENDING', paidSession()],
+    ['checkout.session.completed', 'PENDING', paidSession({ metadata: { kind: 'course', userId: 'u1', courseId: 'c1' } })],
+    ['checkout.session.async_payment_succeeded', 'PENDING', paidSession()],
+    ['checkout.session.async_payment_failed', 'PENDING', paidSession({ payment_status: 'unpaid' })],
+    ['checkout.session.expired', 'PENDING', paidSession({ payment_status: 'unpaid', status: 'expired' })],
+    ['charge.refunded', 'SUCCEEDED', charge(true)],
+    ['charge.refunded', 'SUCCEEDED', charge(false)],
+  ])('%s with a matching %s purchase is recorded but changes nothing', async (type, status, object) => {
+    const stored = { ...pendingPurchase, status, stripePaymentIntentId: 'pi_test_1' };
+    (prisma.purchase.findUnique as any).mockResolvedValue(stored);
+    (prisma.purchase.findFirst as any).mockResolvedValue(stored);
     (prisma.purchase.updateMany as any).mockResolvedValue({ count: 1 });
-    await handleWebhook(event('checkout.session.completed', paidSession()));
-    expect(tx.entitlement.create).toHaveBeenCalledTimes(1);
-  });
 
-  it('a redelivered, already-processed event is ignored entirely', async () => {
-    (prisma.paymentEvent.findUnique as any).mockResolvedValue({ status: 'processed' });
-    const result = await handleWebhook(event('checkout.session.completed', paidSession()));
-    expect(result).toEqual({ duplicate: true });
-    expect(prisma.purchase.findUnique).not.toHaveBeenCalled();
-  });
+    expect(await handleWebhook(event(type, object))).toEqual({ duplicate: false });
 
-  it('async_payment_failed → FAILED, expired → CANCELED, never an entitlement', async () => {
-    (prisma.purchase.updateMany as any).mockResolvedValue({ count: 1 });
-    await handleWebhook(event('checkout.session.async_payment_failed', paidSession({ payment_status: 'unpaid' })));
-    await handleWebhook(event('checkout.session.expired', paidSession({ payment_status: 'unpaid', status: 'expired' })));
-    const statuses = (prisma.purchase.updateMany as any).mock.calls.map((c: any) => c[0].data.status);
-    expect(statuses).toEqual(['FAILED', 'CANCELED']);
-    expect(tx.entitlement.create).not.toHaveBeenCalled();
-  });
-
-  it('a full refund marks the purchase REFUNDED and revokes its access; a partial one changes nothing', async () => {
-    (prisma.purchase.findFirst as any).mockResolvedValue({ ...pendingPurchase, status: 'SUCCEEDED' });
-    await handleWebhook(event('charge.refunded', { payment_intent: 'pi_test_1', refunded: false }, 'evt_partial'));
+    for (const model of [prisma.purchase, prisma.entitlement, prisma.donation, tx.entitlement]) {
+      for (const [method, fn] of Object.entries(model)) expect(fn, method).not.toHaveBeenCalled();
+    }
     expect(prisma.$transaction).not.toHaveBeenCalled();
-
-    await handleWebhook(event('charge.refunded', { payment_intent: 'pi_test_1', refunded: true }, 'evt_full'));
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect((prisma.paymentEvent.create as any).mock.calls[0][0].data).toMatchObject({
+      eventType: type,
+      status: 'processed',
+    });
   });
 });
 

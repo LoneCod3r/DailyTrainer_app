@@ -1,41 +1,61 @@
-# Billing & Payments — Foundation (Stripe, Test Mode)
+# Billing & Payments — Donations (Stripe, Test Mode)
 
-Status: **foundation only**. No checkout UI, no production payments, no real
-membership/course/donation flows are wired up yet. This document describes
-what exists today and what a future module needs to add.
+Status: **voluntary donations only, in Stripe test mode**. No live payments
+are processed yet.
 
-## Scope of this phase
+## Current rules
 
-Implemented:
+- **Skool** manages all new memberships, payments and program access. The
+  website has no automatic link to Skool yet.
+- **Stripe on the website** is used only for voluntary donations.
+- **Program and course purchases** through website Stripe checkout are
+  disabled in code. No environment variable or Stripe key turns them on.
+- **The Stripe webhook never creates, grants, revokes or changes program
+  access.** On the website, program access is granted or revoked only by an
+  Admin.
+- **Website memberships:** not sold for now, but the functionality remains in
+  the codebase for possible future reactivation. Synchronization of existing
+  Stripe memberships remains supported.
+- **Donations** work independently of memberships.
 
+See also "Payments and program access — current rules" in
+[`v1-implementation-notes.md`](./v1-implementation-notes.md).
+
+## What exists today
+
+- The donation page (`/account/donation`) and its checkout
+  (`app/api/donations/checkout`), for signed-in users.
 - Database models for memberships, subscriptions, one-off payments,
-  course purchases, donations, and a webhook audit log.
+  past purchases, donations, and a webhook audit log.
 - A single billing service (`modules/payments/billing.service.ts`)
   wrapping the Stripe SDK — nothing else in the app should import `stripe`
   directly.
 - A verified, idempotent webhook endpoint (`app/api/webhooks/stripe`).
 - Server-side validation for donation amounts/currency
   (`lib/validations/billing.ts`).
-- Basic tests for the foundation (`tests/billing.test.ts`), using mocked
-  Prisma/Stripe clients — no real Stripe calls are made in tests.
+- Tests (`tests/billing.test.ts`) using mocked Prisma/Stripe clients — no
+  real Stripe calls are made in tests.
+- For existing memberships: the Billing page with invoices and Stripe's
+  Customer Portal.
 
-Explicitly **not** implemented yet (per Prompt3 §17):
+**Not** implemented:
 
-- Checkout UI (membership, course, donation pages)
-- Invoice/refund/subscription-management UI
+- Refund UI
 - Payment-related notifications
 - Payment analytics
 
 ## Architecture
 
 ```
-User → Stripe Customer → Subscription (membership)
-                        → Payment      (one-off: membership/course/donation/other)
-                        → Purchase     (course-specific one-off)
-                        → Donation     (guest or logged-in)
+User → Stripe Customer → Donation     (the only payment the website takes)
+                        → Subscription (existing memberships, kept in sync)
+
+Kept in the database, not written by any website checkout:
+  Purchase (past program purchases, read-only history)
+  Payment  (generic one-off record)
 ```
 
-- `User.stripeCustomerId` — set lazily on first checkout/donation via
+- `User.stripeCustomerId` — set lazily on first donation via
   `getOrCreateStripeCustomer()`. A conditional `updateMany` (`WHERE
   stripeCustomerId IS NULL`) prevents a race from creating two Stripe
   Customers for the same user; if a race is detected, the just-created
@@ -43,22 +63,24 @@ User → Stripe Customer → Subscription (membership)
 - All amounts are stored in the smallest currency unit (cents), matching
   Stripe's convention.
 - **The backend/database is the source of truth for payment state.** A
-  Checkout success redirect never marks anything paid; only a verified
-  webhook event does (`handleWebhook`).
+  Checkout success redirect alone never marks anything paid. A donation is
+  settled by a verified webhook event (`handleWebhook`) or, if that is
+  delayed, by the confirmation page asking Stripe directly whether the
+  session was paid (`reconcileDonationFromCheckoutSession()`).
 
 ## Database models (`prisma/schema.prisma`)
 
-- `MembershipPlan` — admin-configured price/interval, linked to a Stripe
-  Product/Price once created in the Stripe Dashboard.
-- `Subscription` — one per user membership subscription; status mirrors
+- `MembershipPlan` — website membership plan (price/interval), linked to a
+  Stripe Product/Price. Not offered while website sales are off.
+- `Subscription` — one per website membership subscription; status mirrors
   Stripe's subscription status model.
 - `Payment` — generic one-off payment record (`type`: membership | course |
   donation | other).
-- `Purchase` — course-specific purchase record. `courseId` is a plain
-  string field (not a foreign key) because the Courses module doesn't
-  exist yet; the future Courses module should add a proper relation once
-  it ships, via a migration.
-- `Donation` — `userId` is nullable to support guest donations.
+- `Purchase` — past Reset Program purchases, kept as read-only history.
+  Nothing on the website creates or updates these rows any more. `courseId`
+  is a plain string field that holds the catalog product slug (e.g. `reset-28-days`).
+- `Donation` — `userId` is nullable, but the donation checkout currently
+  requires signing in.
 - `PaymentEvent` — one row per processed Stripe webhook event id, used for
   idempotency and debugging.
 
@@ -86,22 +108,28 @@ is always one of the enums above.
      duplicate/retry — return early (`{ duplicate: true }`), nothing is
      re-applied.
    - Otherwise, dispatch on `event.type` (`processStripeEvent`), updating
-     the relevant `Donation` / `Purchase` / `Subscription` / `Payment`
-     row(s), then record a `PaymentEvent` row with `status: "processed"`.
+     the relevant `Donation` / `Subscription` / `Payment` row(s), then
+     record a `PaymentEvent` row with `status: "processed"`. `Purchase` and
+     `Entitlement` rows are never touched.
    - If processing throws, a `PaymentEvent` row is still recorded with
      `status: "error"` and the error message, and the route responds `500`
      so Stripe retries.
-4. Handled event types today: `checkout.session.completed`,
-   `checkout.session.async_payment_succeeded` (donations only — a donation is
-   marked `SUCCEEDED` only when the session's `payment_status` is `paid`),
-   `customer.subscription.created` / `.updated` / `.deleted`,
-   `payment_intent.succeeded` / `.payment_failed`. Unhandled event types
-   are logged (`debug`) and otherwise ignored — extend
-   `processStripeEvent` when a future module needs a new event type.
+4. Handled event types today:
+   - `checkout.session.completed`,
+     `checkout.session.async_payment_succeeded` — donations only. A donation
+     is marked `SUCCEEDED` only when the session's `payment_status` is `paid`.
+   - `customer.subscription.created` / `.updated` / `.deleted` — keep
+     existing memberships in sync. They never open programs.
+   - `payment_intent.succeeded` / `.payment_failed` — update the status of a
+     matching `Payment` row, if there is one.
+
+   Everything else, including program or course checkout sessions and
+   `charge.refunded`, is recorded in `PaymentEvent` but not acted on.
 
 ## Environment variables
 
-Add to `.env` (see `.env.example`):
+Needed only to work on donations or website memberships. Add to `.env` (see
+`.env.example`):
 
 ```
 STRIPE_SECRET_KEY=sk_test_...
@@ -125,16 +153,17 @@ STRIPE_WEBHOOK_SECRET=whsec_...
    ```
    This prints a `whsec_...` value — put it in `STRIPE_WEBHOOK_SECRET`.
 4. Use Stripe's test card `4242 4242 4242 4242` (any future expiry, any
-   CVC) once a checkout UI exists in a future module.
+   CVC) on the donation page (`/account/donation`).
 
 ## What you must manually configure in the Stripe Dashboard
 
-- Create a test-mode Product + Price for each `MembershipPlan` you intend
-  to seed, then set that plan's `stripeProductId` / `stripePriceId`.
-- Configure the Customer Portal (Settings → Billing → Customer portal) if
-  you want `createCustomerPortalSession()` to work end-to-end.
-- Nothing else is required for the foundation phase — no live keys, no
-  production webhook endpoint yet.
+- Donations need no Product or Price: the amount is sent with each checkout.
+- Do not create Products or Prices for programs or courses, or for new
+  memberships while Skool manages them.
+- Existing memberships only: the Customer Portal (Settings → Billing →
+  Customer portal) must be configured for `createCustomerPortalSession()` to
+  work end-to-end.
+- No live keys and no production webhook endpoint are needed for test mode.
 
 ## Stripe Hosted Invoice Page language (known behavior, not a bug)
 
@@ -178,17 +207,15 @@ Stripe references:
   event (Postgres unique constraint on `PaymentEvent.eventId` already
   prevents double-processing; make sure retries still hit the same
   database).
-- Refund handling, dunning/past-due emails, and admin UI for
-  transactions/subscriptions/refunds — all deferred to a future module.
+- Donation refunds are made in the Stripe Dashboard; the website does not
+  update the donation's status afterwards.
 
 ## Future implementation steps (suggested order)
 
-1. ~~**Membership module**~~ — done, see [`membership.md`](./membership.md).
-2. **Donations module**: a donation page using
-   `createDonationCheckout()` (preset + custom amounts).
-3. **Courses module**: once Courses exist, replace `Purchase.courseId`'s
-   plain string with a real foreign key (migration), and resolve course
-   prices server-side before calling `createOneTimeCheckout()`.
-4. Admin billing dashboard: list `Payment`/`Purchase`/`Donation`/
-   `Subscription` rows, refund actions, `PaymentEvent` viewer for
+1. ~~**Membership module**~~ — built. Website sales are off while Skool
+   manages new memberships; kept for possible future reactivation. See
+   [`membership.md`](./membership.md).
+2. ~~**Donations module**~~ — done (`createDonationCheckout()`).
+3. Live donations, after the security review described above.
+4. Optional admin view of `Donation` rows, with a `PaymentEvent` viewer for
    debugging.

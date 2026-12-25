@@ -9,7 +9,7 @@ blocked or deferred — not a restatement of that document.
 | Phase | What | Where |
 | --- | --- | --- |
 | P1 Design system | Warm Ivory / Deep Earth / Natural Sage / Clay / Warm Sand tokens (light + dark), WCAG-AA-checked text shades; Manrope + "KUKO Display" serif (DM Serif Display for Latin, Playfair Display for Cyrillic — DM Serif has no Cyrillic); serif headings now opt-in (`font-serif`); `inverse` button for the near-black practice mode; outlined secondary button | `app/globals.css`, `tailwind.config.ts`, `app/fonts/*`, `components/ui/Button.tsx` |
-| P2 Navigation / IA | Desktop: Practice · Programs · Learn · Journey (logo = Home), "Start your journey →" for visitors. Mobile bottom: Home · Practice · Programs · Journey · Profile. Community moved to drawer + footer. Learn hub. 14-day → 307 to `/practices/programs`. Membership sales surfaces hidden behind `NEXT_PUBLIC_FEATURE_MEMBERSHIP_SALES` (existing subscribers still see their plan) | `components/layout/nav.ts`, `Topbar.tsx`, `MobileBottomNav.tsx`, `MobileDrawer.tsx`, `app/(app)/learn`, `next.config.js`, `lib/features.ts` |
+| P2 Navigation / IA | Desktop: Practice · Programs · Learn · Journey (logo = Home), "Start your journey →" for visitors. Mobile bottom: Home · Practice · Programs · Journey · Profile. Community moved to drawer + footer. Learn hub. 14-day → 307 to `/practices/programs`. Membership sales surfaces hidden behind `NEXT_PUBLIC_FEATURE_MEMBERSHIP_SALES` (off — Skool manages new memberships; existing subscribers still see their plan) | `components/layout/nav.ts`, `Topbar.tsx`, `MobileBottomNav.tsx`, `MobileDrawer.tsx`, `app/(app)/learn`, `next.config.js`, `lib/features.ts` |
 | P3 Practice persistence | `PracticeSession` (idempotent on client id, local calendar day), `FavoritePractice`; hybrid progress facade (account when signed in, device when not) with one-time idempotent device→account import; UTC-midnight streak bug fixed | `prisma/schema.prisma` + migration `…_add_practice_sessions_and_favorites`, `modules/kuko-way/progress.service.ts`, `lib/progress/*`, `lib/local-progress.ts`, `app/api/practice-sessions/*`, `app/api/favorites/*` |
 | P4 Practice experience + Journey/Profile | Begin → before check-in → practice mode (near-black, timer, one step at a time) → "Take a moment" + private note → "Practice complete. You showed up for yourself."; favorites; Journey (stats, programs, recent practice with check-ins, private notes, favorites); Profile leads with the journey | `components/practices/PracticeSession.tsx`, `FavoriteButton.tsx`, `app/(app)/journey`, `app/(app)/account/page.tsx` |
 | P5 Program model + entitlement boundary | Program → Phase → Day → Item model; placeholder manifests for 1 / 3 / 7 / 28 Day Reset (all `contentRequired`, unpublished); `Entitlement` table + `hasProgramAccess()` as the single access check; Admin grant/revoke API; gated day pages | `modules/programs/*`, `modules/commerce/entitlements.service.ts`, migration `…_add_program_entitlements`, `app/api/admin/entitlements`, `app/(app)/practices/programs/**` |
@@ -23,62 +23,64 @@ pages, `ProgramTrail` / `ProgramDayGrid` / `ProgramDayProgress` /
 
 ## Demo pricing (for product / UI review)
 
-- **Catalog:** `modules/commerce/catalog.ts` — the single source of displayed
-  prices, shaped like the planned Product/ProductPrice tables. Standard
-  prices only: 1/3/7/28 Day Reset €19/€39/€79/€149 (one-time); Community
+- **Catalog:** `modules/commerce/catalog.ts` — internal price reference only
+  (the website sells nothing and shows no program prices), shaped like the
+  planned Product/ProductPrice tables. Standard prices only: 1/3/7/28 Day Reset €19/€39/€79/€149 (one-time); Community
   €19/month or €190/year and Trainer Program €1,490 (both "coming later").
   No founder prices.
-- **Shown** on `/practices/programs` (program tiles + a "Coming later"
-  section), on each program overview, and on the Practice hub tiles — only
-  while `NEXT_PUBLIC_FEATURE_PRICING_PREVIEW` is on (default on outside
-  production).
+- **Not shown:** program prices no longer appear on the website.
+  `NEXT_PUBLIC_FEATURE_PRICING_PREVIEW` (default on outside production) now
+  only adds the inert "Coming soon" button to a program overview.
 - **Every purchase action** is a disabled "Coming soon" `<button>` with no
   handler (`components/commerce/ComingSoonButton.tsx`). No checkout, Purchase,
   Entitlement, founder seat or subscription can be created from it.
-- The old `MembershipPlan` "KUKO WAY Premium" (€29.99/month, real test-mode
-  Stripe subscribe) is untouched and still hidden — it doesn't match the
-  approved Community pricing.
+- The old `MembershipPlan` "KUKO WAY Premium" (€29.99/month) is hidden
+  and not sold while Skool manages new memberships. It is kept in the code.
 
-## Reset Program purchases — Stripe TEST MODE
+## Payments and program access — current rules
 
-Flow: catalog → `POST /api/programs/[slug]/checkout` → Stripe Checkout
-(`mode: 'payment'`, one-time, `price_data` from the catalog — no Stripe Price
-ids) → signed webhook → `Purchase` SUCCEEDED → `Entitlement` (source
-PURCHASE) → program days open.
+This replaces the earlier test-mode Reset Program purchases, which have been
+disabled.
 
-- **Enabled only when** `NEXT_PUBLIC_FEATURE_PROGRAM_CHECKOUT="true"` AND the
-  build is not production AND `STRIPE_SECRET_KEY` is an `sk_test_` key
-  (`isProgramCheckoutAvailable()`). Production checkout is off regardless of
-  env — enabling it is a deliberate code change after the legal/VAT decisions.
-- **Who can buy:** signed in, email verified, not a Moderator, not already
-  owning the program. Only the four Reset products; Community and Trainer are
-  not purchasable. Standard prices only — no founder price, no upgrade credit.
-- **Access** comes only from verified payment state: the signature-checked
-  webhook, or (return-page fallback when the webhook is late) a server-side
-  Stripe lookup. Both use `settleProgramPurchase()`, which checks session,
-  purchase, user, product, mode, amount and currency, and is idempotent.
-- **Events handled:** `checkout.session.completed`,
-  `checkout.session.async_payment_succeeded` (settle if paid),
-  `checkout.session.async_payment_failed` (FAILED),
-  `checkout.session.expired` (CANCELED), `charge.refunded` (full refund →
-  REFUNDED + access revoked; partial refunds only logged).
-- **Data:** no migration. `Purchase.courseId` stores the catalog product slug
-  (e.g. `reset-28-days`) — the column is the generic one-time-purchase
-  reference. Rename to `productSlug` with the P8 schema work.
+- **Skool** manages all new memberships, payments and program access. The
+  website has no automatic link to Skool yet.
+- **Stripe on the website** is used only for voluntary donations (currently
+  in test mode).
+- **Program and course purchases** through website Stripe checkout are
+  disabled. `POST /api/programs/[slug]/checkout` always returns 403
+  `CHECKOUT_DISABLED`, whatever the feature flags or Stripe key say
+  (`isProgramCheckoutAvailable()` always returns `false`). No course checkout
+  is exposed.
+- **Access on the website** still requires an `Entitlement`, created or
+  revoked only by an Admin (`app/api/admin/entitlements`). The Stripe webhook
+  never grants, revokes or changes program access, and a refund does not end
+  it. Entitlements from earlier purchases stay valid.
+- **Events handled:** `checkout.session.completed` and
+  `checkout.session.async_payment_succeeded` settle **donations** only, and
+  only if paid. `payment_intent.succeeded` / `payment_intent.payment_failed`
+  only update the status of a matching `Payment` row. Everything else,
+  including `charge.refunded` and expired or failed checkouts, is recorded in
+  `PaymentEvent` but not acted on.
+- **Website memberships:** not sold for now, but the functionality remains in
+  the codebase for possible future reactivation (see
+  [`membership.md`](./membership.md)). `customer.subscription.created` /
+  `.updated` / `.deleted` remain supported and keep existing memberships in
+  sync with Stripe. They never open programs. Donations work independently.
+- **Data:** past `Purchase` rows are kept as read-only history
+  (`modules/commerce/purchases.service.ts`). `Purchase.courseId` stores the
+  catalog product slug (e.g. `reset-28-days`).
 - **Local webhooks:** `stripe listen --events
-  checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,charge.refunded,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,payment_intent.succeeded,payment_intent.payment_failed
+  checkout.session.completed,checkout.session.async_payment_succeeded,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,payment_intent.succeeded,payment_intent.payment_failed
   --forward-to localhost:3000/api/webhooks/stripe` (its signing secret must be
   `STRIPE_WEBHOOK_SECRET`).
-- **Manual test:** open a Reset program → "Continue to payment" → card
-  `4242 4242 4242 4242`, any future expiry, any CVC → return → "Payment
-  confirmed" → Account shows the purchase (Succeeded · Access open).
 
 ## Disabled / not live (by design, pending client decisions)
 
-- **Live checkout** — production purchasing is off (see "Reset Program
-  purchases — Stripe TEST MODE" above; only test mode exists).
+- **Program, course and membership checkout** — disabled on the website;
+  Skool manages these (see "Payments and program access — current rules"
+  above). Live donations are also off: Stripe runs in test mode only.
 - **Founders** — `NEXT_PUBLIC_FEATURE_FOUNDERS` (off). Nothing implemented.
-- **Upgrade credit** — not implemented (P9).
+- **Upgrade credit** — not implemented; no website purchases to credit.
 - **Media** — no provider. VIDEO/AUDIO items render a neutral placeholder
   area; items reference media only by asset id, to be resolved later by a
   server-side, access-checked playback endpoint (P7).

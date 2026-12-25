@@ -5,7 +5,6 @@ import { getStripeClient, isStripeConfigured } from '@/lib/stripe';
 import { createLogger } from '@/lib/logger';
 import { Errors } from '@/lib/api-response';
 import type { Locale } from '@/lib/i18n/locale';
-import { closeProgramPurchase, refundProgramPurchase, settleProgramPurchase } from '@/modules/commerce/purchases.service';
 import { selectCurrentSubscription, type SubscriptionView } from '@/modules/membership/current-subscription';
 
 const log = createLogger('billing');
@@ -522,10 +521,6 @@ export async function createProgramCheckoutSession(params: {
   );
 }
 
-export async function retrieveCheckoutSession(stripeCheckoutSessionId: string) {
-  return getStripeClient().checkout.sessions.retrieve(stripeCheckoutSessionId);
-}
-
 // --- Read-only Stripe lookups for the Billing page ------------------------------
 // These never persist anything locally (Prompt3 §23: no fake/duplicated
 // invoice or card data) — Stripe stays the single source of truth for
@@ -848,29 +843,17 @@ async function resolveMembershipPlanIdFromStripe(sub: Stripe.Subscription): Prom
   return plans.length === 1 ? plans[0].id : null;
 }
 
+// Stripe payments on this website are voluntary donations only. Program access
+// is managed outside Stripe, so no event here may read or change a Purchase or
+// an Entitlement: checkout sessions of any other kind, and refunds, are
+// recorded by handleWebhook but never acted on. The customer.subscription.*
+// cases only keep memberships that already exist in Stripe in sync.
 async function processStripeEvent(event: Stripe.Event) {
   switch (event.type) {
     case 'checkout.session.completed': {
       const session = event.data.object as Stripe.Checkout.Session;
-      const kind = session.metadata?.kind;
-
-      if (kind === 'donation') {
+      if (session.metadata?.kind === 'donation') {
         await settleDonationIfPaid(session);
-      } else if (kind === 'program') {
-        // Reset Program (one-time). Paid sessions settle the Purchase and
-        // grant access; unpaid ones (delayed methods) wait for
-        // async_payment_succeeded. See modules/commerce/purchases.service.ts.
-        await settleProgramPurchase(session);
-      } else if (kind === 'course') {
-        await prisma.purchase.updateMany({
-          where: { stripeCheckoutSessionId: session.id },
-          data: {
-            status: PaymentStatus.SUCCEEDED,
-            purchasedAt: new Date(),
-            stripePaymentIntentId:
-              typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id,
-          },
-        });
       }
       // Subscription checkouts are finalized via customer.subscription.* events below.
       break;
@@ -882,25 +865,7 @@ async function processStripeEvent(event: Stripe.Event) {
       const session = event.data.object as Stripe.Checkout.Session;
       if (session.metadata?.kind === 'donation') {
         await settleDonationIfPaid(session);
-      } else if (session.metadata?.kind === 'program') {
-        await settleProgramPurchase(session);
       }
-      break;
-    }
-
-    // Reset Program checkouts that end without payment — never grant access.
-    case 'checkout.session.async_payment_failed': {
-      await closeProgramPurchase(event.data.object as Stripe.Checkout.Session, 'FAILED');
-      break;
-    }
-    case 'checkout.session.expired': {
-      await closeProgramPurchase(event.data.object as Stripe.Checkout.Session, 'CANCELED');
-      break;
-    }
-
-    // A full refund of a Reset Program purchase ends its access.
-    case 'charge.refunded': {
-      await refundProgramPurchase(event.data.object as Stripe.Charge);
       break;
     }
 

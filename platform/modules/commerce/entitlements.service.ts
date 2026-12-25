@@ -7,10 +7,9 @@ import { isAdmin } from '@/lib/permissions';
 // provider is chosen — media playback all call hasProgramAccess(); nothing
 // trusts the client, a query string or a redirect URL for access.
 //
-// Checkout is not live (lib/features.ts `programCheckout`), so today access
-// comes only from an Admin grant. When checkout lands, the paid-webhook path
-// calls grantProgramAccess({ source: 'PURCHASE', purchaseId }) — the same
-// function, so there is exactly one way access is created.
+// Programs are not sold through the website and Stripe is for donations only,
+// so access is created solely by an Admin grant, through grantProgramAccess().
+// No Stripe event may call it.
 
 export interface AccessViewer {
   id: string;
