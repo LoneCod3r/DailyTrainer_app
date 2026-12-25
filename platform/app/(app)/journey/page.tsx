@@ -1,14 +1,17 @@
+import type { CSSProperties } from 'react';
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { clsx } from '@/lib/clsx';
 import { Container, Card, CardContent, Badge, Button } from '@/components/ui';
-import { PageHeader } from '@/components/layout/PageHeader';
 import { YourProgressStats } from '@/components/practices/YourProgressStats';
 import { PracticeCard } from '@/components/practices/PracticeCard';
 import { ProgramProgressList } from '@/components/journey/ProgramProgressList';
 import { getLocale } from '@/lib/i18n/get-locale';
 import { getT, type DictKey } from '@/lib/i18n/dictionaries';
+import type { Locale } from '@/lib/i18n/locale';
 import { formatDate } from '@/lib/format-date';
 import { getPracticeBySlug } from '@/modules/kuko-way/service';
 import { localize, type Practice } from '@/modules/kuko-way/types';
@@ -16,13 +19,78 @@ import { listFavoritePracticeSlugs, listRecentPracticeSessions } from '@/modules
 import { getProgramProgressOverview, listRecentDayReflections } from '@/modules/programs/progress.service';
 import { getVisibleProgram } from '@/modules/programs/service';
 
-// Page title and subtitle beside the stat cards on wide screens (2 of 5
-// columns for the title, 3 for the stats), stacked above them below lg.
-const JOURNEY_HERO = 'grid gap-6 lg:grid-cols-5 lg:items-center';
-
 // One card per dashboard section (programs, recent practice, notes, favorites).
 const DASHBOARD_CARD = 'flex flex-col gap-3 p-5';
 const DASHBOARD_TITLE = 'font-serif text-xl text-ink-900';
+
+// The "Progress tracking" banner in the progress card. Its title
+// is part of the artwork, so each locale gets its own rendition
+// (sources/credits: public/images/journey/CREDITS.md). Give a replaced image a
+// new file name: optimised copies are cached by URL.
+const PROGRESS_BANNER: Record<Locale, string> = {
+  bg: '/images/journey/progress-tracking-bg.webp',
+  en: '/images/journey/progress-tracking-en.webp',
+};
+
+// The progress card continues the banner's own cream background, so
+// it stays light in dark mode too: the light theme's text and line colours
+// (app/globals.css) are pinned inside it.
+const PROGRESS_CARD_COLORS = {
+  '--ink-900': '37 38 34',
+  '--ink-700': '66 68 60',
+  '--ink-500': '92 94 84',
+  '--sand-300': '217 199 167',
+  '--link': '76 88 68',
+} as CSSProperties;
+
+// The top of the page, signed in and out: the banner with the page title, its
+// subtitle and the live counters. `account` (signed in) adds the measured
+// minutes and drops the "this device only" note — the numbers are the
+// account's then (components/practices/YourProgressStats.tsx).
+function ProgressCard({
+  locale,
+  t,
+  account = false,
+}: {
+  locale: Locale;
+  t: ReturnType<typeof getT>;
+  account?: boolean;
+}) {
+  return (
+    <section
+      className="flex flex-col overflow-hidden rounded-2xl border border-sand-300 bg-[#fdf0e1] lg:flex-row lg:items-center"
+      style={PROGRESS_CARD_COLORS}
+      data-testid="journey-progress-card"
+    >
+      {/* The whole banner, never cropped; only its edge next to the text
+          fades into the card (past the title, which ends at 94%). */}
+      <Image
+        src={PROGRESS_BANNER[locale]}
+        alt={t('journey.progressBannerAlt')}
+        width={1747}
+        height={900}
+        priority
+        sizes="(min-width: 1296px) 686px, (min-width: 1024px) 56vw, 100vw"
+        className="block h-auto w-full [mask-image:linear-gradient(to_top,transparent,#000_16%)] lg:w-[56%] lg:shrink-0 lg:[mask-image:linear-gradient(to_left,transparent,#000_6%)]"
+        data-testid="journey-progress-banner"
+      />
+      <div className="min-w-0 flex-1 px-5 pb-6 pt-1 lg:py-0 lg:pl-7 lg:pr-9">
+        <h1 className="font-serif text-3xl leading-tight text-ink-900 xl:text-4xl">{t('journey.pageTitle')}</h1>
+        <p className="mt-2 text-ink-700 lg:mt-1 xl:mt-2">{t('journey.pageSubtitle')}</p>
+        <div
+          className={clsx(
+            'mt-5 grid border-t border-sand-300 pt-5 lg:mt-3 lg:pt-3 xl:mt-5 xl:pt-5',
+            // Three across; on the narrowest phones the third wraps, so labels never touch.
+            account ? 'grid-cols-2 gap-4 min-[360px]:grid-cols-3' : 'grid-cols-2 gap-6',
+          )}
+        >
+          <YourProgressStats showMinutes={account} variant="banner" />
+        </div>
+        {!account && <p className="mt-4 text-xs text-ink-500 lg:mt-2 xl:mt-4">{t('journey.deviceNote')}</p>}
+      </div>
+    </section>
+  );
+}
 
 export function generateMetadata(): Metadata {
   const t = getT(getLocale());
@@ -43,17 +111,7 @@ export default async function JourneyPage() {
   if (!session?.user) {
     return (
       <Container className="flex flex-col gap-8 py-8">
-        <div className={JOURNEY_HERO}>
-          <div className="lg:col-span-2">
-            <PageHeader title={t('journey.pageTitle')} description={t('journey.pageSubtitle')} />
-          </div>
-          <div className="flex flex-col gap-3 lg:col-span-3">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <YourProgressStats variant="cards" />
-            </div>
-            <p className="text-sm text-ink-500">{t('journey.deviceNote')}</p>
-          </div>
-        </div>
+        <ProgressCard locale={locale} t={t} />
         <Card className="bg-brand-tint">
           <CardContent className="flex flex-col items-start gap-3">
             <h2 className="font-serif text-2xl text-ink-900">{t('journey.accountInviteTitle')}</h2>
@@ -88,14 +146,7 @@ export default async function JourneyPage() {
 
   return (
     <Container className="flex flex-col gap-8 py-6">
-      <div className={JOURNEY_HERO}>
-        <div className="lg:col-span-2">
-          <PageHeader title={t('journey.pageTitle')} description={t('journey.pageSubtitle')} />
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:col-span-3">
-          <YourProgressStats showMinutes variant="cards" />
-        </div>
-      </div>
+      <ProgressCard locale={locale} t={t} account />
 
       {/* Dashboard: two cards per row on wide screens, one column below lg.
           Paired by typical size: programs | favorites (short), then recent

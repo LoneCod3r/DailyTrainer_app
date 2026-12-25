@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { Container, EmptyState } from '@/components/ui';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -8,6 +9,16 @@ import { getLearnSections } from '@/modules/kuko-way/service';
 import { localize } from '@/modules/kuko-way/types';
 import { getLocale } from '@/lib/i18n/get-locale';
 import { getT } from '@/lib/i18n/dictionaries';
+import type { Locale } from '@/lib/i18n/locale';
+
+// The "Guides" banner above the handbook chapters. Its title is part of the
+// artwork, so each locale gets its own rendition (sources/credits:
+// public/images/learn/CREDITS.md). Give a replaced image a new file name:
+// optimised copies are cached by URL.
+const GUIDES_BANNER: Record<Locale, string> = {
+  bg: '/images/learn/guides-bg.webp',
+  en: '/images/learn/guides-en.webp',
+};
 
 export function generateMetadata(): Metadata {
   const t = getT(getLocale());
@@ -34,6 +45,17 @@ export default async function LearnPage() {
 
       <section className="flex flex-col gap-4" data-testid="learn-handbook">
         <h2 className="font-serif text-2xl text-ink-900 sm:text-3xl">{t('learn.bodyTitle')}</h2>
+        {/* The whole image, never cropped; max-w-xl is 648px at the site's
+            18px root font size. */}
+        <Image
+          src={GUIDES_BANNER[locale]}
+          alt={t('learn.guidesBannerAlt')}
+          width={1747}
+          height={900}
+          sizes="(min-width: 702px) 648px, 100vw"
+          className="block h-auto w-full max-w-xl rounded-2xl"
+          data-testid="learn-guides-banner"
+        />
         <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {sections.map((section, index) => (
             <li key={section.id}>

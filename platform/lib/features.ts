@@ -10,25 +10,24 @@ function flag(value: string | undefined): boolean {
 }
 
 export const features = {
-  // Membership (future "KUKO WAY Community" subscription) is not launching in
-  // V1 — its sales surfaces (nav link, Home strip, account-hub prompts) are
-  // hidden. The billing plumbing and the /account/membership page itself are
-  // untouched, so existing subscribers can still reach it directly.
+  // Website membership sales — off for now: Skool manages new memberships.
+  // Off hides the sales surfaces (nav link, Home strip, account-hub prompts)
+  // and refuses new subscriptions. The membership functionality
+  // remains in the codebase for possible future reactivation, and existing
+  // Stripe memberships stay supported: their webhook sync keeps working and
+  // subscribers can still reach /account/membership directly.
   membershipSales: flag(process.env.NEXT_PUBLIC_FEATURE_MEMBERSHIP_SALES),
 
-  // Reset Program checkout — Stripe TEST MODE only. Requires the explicit
-  // opt-in, in any build (so test-mode purchases can be exercised on a
-  // production build such as the Vercel deployment). Live payments stay
-  // impossible: the server refuses unless the Stripe key is a test key — see
-  // isProgramCheckoutAvailable() in modules/commerce/checkout.service.ts —
-  // and lib/stripe.ts refuses a non-test key in production altogether.
+  // Has no effect: program and course purchases through website Stripe
+  // checkout are disabled in code (see modules/commerce/checkout.service.ts),
+  // whatever this is set to. Skool manages program payments and access; Stripe
+  // on the website is for voluntary donations only. No application code reads
+  // this flag; it is kept because existing tests still refer to it.
   programCheckout: flag(process.env.NEXT_PUBLIC_FEATURE_PROGRAM_CHECKOUT),
 
-  // Shows catalog prices (modules/commerce/catalog.ts) for product/UI review,
-  // with every purchase action in a calm "coming soon" state. Display only —
-  // independent of `programCheckout`, which alone could ever start a payment.
-  // On by default outside production, opt-in in production (VAT/legal
-  // presentation of prices is still open).
+  // Shows an inactive "coming soon" button on the pages of programs the
+  // visitor has no access to. Display only: no price is shown and it cannot
+  // start a payment. On by default outside production, opt-in in production.
   pricingPreview:
     flag(process.env.NEXT_PUBLIC_FEATURE_PRICING_PREVIEW) || process.env.NODE_ENV !== 'production',
 

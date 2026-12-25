@@ -45,25 +45,30 @@ articles (none of them repeated in Start Here).
 Journey shows practice stats, program progress, recent practice with
 check-ins, private notes and favorites; Profile leads with the same summary.
 
-**Reset Programs** — 1, 3, 7 and 28-day programs (€19 / €39 / €79 / €149,
-one-time) structured as phases → days → items, with server-side access
-checks, sequential day unlocking, item completion and private day
-reflections. Program content is still placeholder ("content coming soon")
-and the programs are unpublished (visible outside production only).
+**Reset Programs** — 1, 3, 7 and 28-day programs structured as phases →
+days → items, with server-side access checks, sequential day unlocking, item
+completion and private day reflections. They are not sold through the
+website and no program prices are shown. Program content is still placeholder
+("content coming soon") and the programs are unpublished (visible outside
+production only).
 
 **Community** — Discussions (create threads, reply), Courses (modules →
 lessons, with progress), Meetings, and a Blog, all wired to real seeded
 content and reachable from the primary nav.
 
-**Payments** — one-time Reset Program purchases via Stripe Checkout in
-**Stripe test mode**: access is granted only from the verified webhook (or a
-server-side check of the paid session), duplicate webhook deliveries are
-idempotent, and a full refund revokes access. One-off donations and the
-billing portal also run in test mode. KUKO WAY **does not currently offer a
-membership/subscription plan** — membership sales are off
-(`NEXT_PUBLIC_FEATURE_MEMBERSHIP_SALES`); the subscription billing code is
-kept for a future Community subscription. The donation flow gracefully
-disables itself when Stripe isn't configured, rather than failing.
+**Payments** — **Skool** manages all new memberships, payments and program
+access. On the website, **Stripe is used only for voluntary donations**
+(currently in Stripe test mode); the donation flow gracefully disables itself
+when Stripe isn't configured, rather than failing. Program and course
+purchases through website Stripe checkout are disabled, and the Stripe
+webhook never grants or revokes program access: on this site, program days
+open only through an Admin grant (there is no automatic link to Skool yet).
+Membership sales on the website are off
+(`NEXT_PUBLIC_FEATURE_MEMBERSHIP_SALES`, keep it `"false"` for now), but the
+membership functionality stays in the codebase for possible future
+reactivation. Synchronization of existing Stripe memberships
+(`customer.subscription.*`) and the billing portal remain supported.
+Donations work independently of memberships.
 
 **Design & polish** — a topbar with flyout submenus and a flag-based
 language switcher (replacing an earlier sidebar-based layout), a full-width
@@ -86,11 +91,12 @@ meetings, blog, payments, protected routes, and localization.
 - **Program content** — the real videos, audio and texts for the four Reset
   Programs, and a hosting choice for program media (no media provider is
   integrated yet).
-- **Live payments** — production checkout stays disabled until the pricing,
-  VAT and legal terms are confirmed.
+- **Skool membership** — the Skool community URL still has to be added to the
+  site; memberships, payments and program access are managed there.
+- **Website memberships** — switched off while Skool manages memberships; the
+  code is kept for possible future reactivation (see `docs/membership.md`).
 - **Newsletter** — scoped but not built (see `docs/v1-implementation-notes.md`).
-- **Community subscription and Trainer program** — future stages; shown only
-  as "coming later".
+- **Trainer program** — a future stage; not offered on the website.
 - **Notifications module** — still an empty placeholder (`modules/notifications`);
   no in-app or email notifications exist yet.
 - **Real KUKO WAY photography/video** — the Home hero and Explore section
@@ -100,9 +106,9 @@ meetings, blog, payments, protected routes, and localization.
 - **Content authoring UI** — Blog, Discussions, Courses, and Meetings all
   render real seeded content, but there's no admin CRUD screen yet to create
   or edit that content without touching the database directly.
-- **Production billing** — Stripe is wired end-to-end but only in test mode;
-  going live needs real API keys, a production webhook endpoint, and a
-  final review of the checkout/donation flows.
+- **Live donations** — Stripe donations run only in test mode; going live
+  needs real API keys, a production webhook endpoint, final donation terms,
+  and a review of the donation flow.
 - **SEO & performance pass, real-device QA** — the app has been verified via
   Playwright at emulated breakpoints (375/768/1024/1440px) and Lighthouse-
   style axe checks, but hasn't yet had a dedicated performance/SEO audit or
@@ -123,7 +129,7 @@ meetings, blog, payments, protected routes, and localization.
 | Auth           | NextAuth.js (credentials, JWT sessions)   |
 | Bot protection | Google reCAPTCHA v3                       |
 | Email          | Nodemailer (any SMTP provider)            |
-| Payments       | Stripe (test mode)                        |
+| Payments       | Stripe (donations only, test mode)        |
 | Testing        | Vitest (unit) + Playwright (e2e)          |
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the reasoning behind
@@ -164,11 +170,11 @@ Then edit `.env`:
   production, where an unset `SMTP_HOST` makes registration fail outright
   rather than silently skip sending — see `docs/auth-security.md`.
 - Stripe variables are optional for local development unless you're working
-  on Reset purchases or donations (see `docs/billing.md`). Test-mode Reset
-  checkout additionally needs `NEXT_PUBLIC_FEATURE_PROGRAM_CHECKOUT="true"`
-  and an `sk_test_` key; forward webhooks locally with `stripe listen
-  --forward-to localhost:3000/api/webhooks/stripe` (event list in
-  `docs/v1-implementation-notes.md`).
+  on donations (see `docs/billing.md`). Forward webhooks locally with
+  `stripe listen --forward-to localhost:3000/api/webhooks/stripe` (event list
+  in `docs/v1-implementation-notes.md`).
+  `NEXT_PUBLIC_FEATURE_PROGRAM_CHECKOUT` no longer enables anything: program
+  checkout is disabled in code.
 
 **Never commit `.env`.** Only `.env.example` (with placeholder values) is
 tracked in version control.
@@ -285,9 +291,9 @@ modules/              Business logic, framework-agnostic where possible
   auth/, users/, profiles/, content/, media/, settings/   Foundation modules
   kuko-way/            Practices, handbook, check-ins and practice progress
   programs/            Reset Program content model, progression and progress
-  commerce/            Product catalog, checkout, purchases and entitlements
+  commerce/            Product catalog, program entitlements, past purchase history (checkout disabled)
   courses/, discussions/, events/     Community feature modules
-  membership/, payments/              Billing foundation (Stripe); subscriptions not currently sold
+  membership/, payments/              Stripe donations; website memberships (sales off, existing ones synced)
   donations/, notifications/          Reserved module boundaries — see "What lies ahead"
 lib/                  Cross-cutting utilities (prisma client, logger,
                        permissions, api-response, rate-limit, validations,
