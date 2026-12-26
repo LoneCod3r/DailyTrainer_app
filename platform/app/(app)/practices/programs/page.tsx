@@ -26,9 +26,9 @@ export default function ProgramsPage() {
   return (
     <Container className="flex flex-col gap-8 py-8">
       <PageHeader title={t('resetPrograms.pageTitle')} description={t('resetPrograms.pageSubtitle')} />
-      {/* One shared grid: the membership card first, then the programs —
-          five equal columns on large desktops, two on tablets, one on phones. */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      {/* One shared grid: the membership card first, then the programs — five
+          equal columns on desktops, two on tablets, one on phones. */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <FutureProductCard
           id="monthly-membership"
           kindLabel={t('pricing.kinds.SUBSCRIPTION')}
@@ -37,7 +37,7 @@ export default function ProgramsPage() {
           t={t}
         />
         {programs.map((program) => (
-          <ProgramTile key={program.slug} program={program} locale={locale} t={t} compact />
+          <ProgramTile key={program.slug} program={program} locale={locale} t={t} />
         ))}
       </div>
       {programs.length === 0 && (

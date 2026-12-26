@@ -132,18 +132,12 @@ export function PracticeSession({
 
   return (
     <section ref={sectionRef} aria-label={t('practiceSession.inProgress')} className="scroll-mt-24" data-testid="practice-session">
-      {/* Idle: a plain, prominent text control — no panel or button box.
-          It stays a <button> (it starts practice mode, it doesn't navigate). */}
+      {/* Idle: the page's main call to action, the site's large primary button. */}
       {phase === 'idle' && (
-        <div className="py-2 text-center text-xl leading-snug sm:text-2xl">
-          <button
-            type="button"
-            onClick={begin}
-            data-testid="practice-begin"
-            className="inline font-semibold text-link decoration-clay-fill decoration-2 underline-offset-[6px] motion-safe:transition-colors hover:text-ink-900 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-600"
-          >
-            <span aria-hidden="true">▶</span> {t('practiceSession.begin')}
-          </button>
+        <div className="py-2 text-center">
+          <Button type="button" size="lg" onClick={begin} data-testid="practice-begin">
+            {t('practiceSession.begin')}
+          </Button>
         </div>
       )}
 
@@ -169,7 +163,7 @@ export function PracticeSession({
           <p className="text-sm text-ink-500">{t('practiceSession.beforeHint')}</p>
           <div className="flex flex-wrap gap-3 pt-1">
             <Button size="lg" onClick={startPractice}>
-              <span aria-hidden="true">▶</span> {t('practiceSession.begin')}
+              {t('practiceSession.begin')}
             </Button>
             <Button variant="ghost" size="lg" onClick={exit}>
               {t('practiceSession.exit')}

@@ -6,11 +6,13 @@ import { getLocale } from '@/lib/i18n/get-locale';
 import { getT } from '@/lib/i18n/dictionaries';
 import { getTopLevelPractices, getSubPractices, getHandbookSections } from '@/modules/kuko-way/service';
 import { getVisiblePrograms } from '@/modules/programs/service';
+import { listPublishedContent } from '@/modules/content/content.service';
 
-export default function LibraryPage({ searchParams }: { searchParams: { q?: string } }) {
+export default async function LibraryPage({ searchParams }: { searchParams: { q?: string } }) {
   const locale = getLocale();
   const t = getT(locale);
   const initialQuery = searchParams.q ?? '';
+  const articles = await listPublishedContent({ type: 'ARTICLE', limit: 100 });
 
   return (
     <Container className="flex flex-col gap-8 py-8">
@@ -21,7 +23,8 @@ export default function LibraryPage({ searchParams }: { searchParams: { q?: stri
       <LibraryBrowser
         practices={getTopLevelPractices()}
         subPractices={getSubPractices()}
-        startHereSections={getHandbookSections()}
+        sections={getHandbookSections()}
+        articles={articles.map(({ slug, title, excerpt }) => ({ slug, title, excerpt: excerpt ?? undefined }))}
         programs={getVisiblePrograms()}
         initialQuery={initialQuery}
       />

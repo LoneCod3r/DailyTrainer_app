@@ -1,4 +1,4 @@
-// Library search: matching rules only, no content imports, so the Library's
+// Library search and browsing rules only, no content imports, so the Library's
 // client component and the unit tests share exactly the same logic.
 //
 // Every searchable item is matched against BOTH languages, whatever the
@@ -8,6 +8,7 @@
 import type { LocalizedText, Practice, StartHereSection } from './types';
 import type { ResetProgram } from '@/modules/programs/types';
 import type { Locale } from '@/lib/i18n/locale';
+import { isLibraryGuide } from './handbook';
 
 const DASH = /[‐-―−﹘﹣－]/; // ‐ ‑ ‒ – — ― − and full-width variants
 const QUOTE = /["'`‘-‟′″«»‹›]/; // straight, curly, low-9 („‚), guillemets
@@ -79,6 +80,18 @@ export function sectionSearchText(section: StartHereSection): string {
 
 export function programSearchText(program: ResetProgram): string {
   return haystack(both(program.title));
+}
+
+// A published article as the Library lists it. Articles are stored in one
+// language (the one they were written in), so there is nothing to localise.
+export interface LibraryArticle {
+  slug: string;
+  title: string;
+  excerpt?: string;
+}
+
+export function articleSearchText(article: LibraryArticle): string {
+  return haystack([article.title, article.excerpt ?? '']);
 }
 
 // The Library URL for a query — no `?q=` at all for an empty or whitespace-only
@@ -327,17 +340,25 @@ function programExcerpt(program: ResetProgram, q: string, locale: Locale): Excer
   return withHeading(passageFor(summaries, q, locale), otherTitleHeading(program.title, q, locale));
 }
 
+// The Library's groups in display order: its own materials first, then what a
+// search also finds elsewhere on the site.
+export const LIBRARY_GROUPS = ['guides', 'practices', 'articles', 'learn', 'programs'] as const;
+export type LibraryGroup = (typeof LIBRARY_GROUPS)[number];
+
 // Search results are numbered 1, 2, 3… in display order across the visible
-// groups (Learn, then Practices, then Programs). Derived from what is shown,
-// so it restarts with every query or tab change.
+// groups. Derived from what is shown, so it restarts with every query or tab
+// change.
 export function resultNumberStarts(
-  counts: { sections: number; practices: number; programs: number },
-  visible: { learn: boolean; practices: boolean; programs: boolean },
-): { sections: number; practices: number; programs: number } {
-  const sections = 1;
-  const practices = sections + (visible.learn ? counts.sections : 0);
-  const programs = practices + (visible.practices ? counts.practices : 0);
-  return { sections, practices, programs };
+  counts: Record<LibraryGroup, number>,
+  visible: Record<LibraryGroup, boolean>,
+): Record<LibraryGroup, number> {
+  const starts = {} as Record<LibraryGroup, number>;
+  let next = 1;
+  for (const group of LIBRARY_GROUPS) {
+    starts[group] = next;
+    if (visible[group]) next += counts[group];
+  }
+  return starts;
 }
 
 export function excerptKey(kind: 'practice' | 'section' | 'program', slug: string): string {
@@ -349,29 +370,47 @@ export interface LibrarySearchInput {
   practices: Practice[];
   // Organ Reset sub-practices: searched only — never listed while browsing.
   subPractices: Practice[];
+  // Every handbook chapter: the practical guides are browsed and searched,
+  // the Learn chapters are search results only.
   sections: StartHereSection[];
-  // Already filtered to what the visitor may see (getVisiblePrograms()).
+  // Published articles only.
+  articles: LibraryArticle[];
+  // Search results only — programs are listed on their own page. Already
+  // filtered to what the visitor may see (getVisiblePrograms()).
   programs: ResetProgram[];
 }
 
 export interface LibrarySearchResult {
   practices: Practice[];
   sections: StartHereSection[];
+  articles: LibraryArticle[];
   programs: ResetProgram[];
   // A passage for each result, keyed by excerptKey(). Absent only when an
-  // item has no text of its own (programs without published content), and
-  // always empty while browsing.
+  // item has no text of its own (programs without published content), for
+  // articles (their own summary is shown instead), and while browsing.
   excerpts: Record<string, Excerpt>;
 }
 
 export function searchLibrary(input: LibrarySearchInput, query: string, locale: Locale = 'bg'): LibrarySearchResult {
   const q = normalizeSearchText(query);
-  if (!q) return { practices: input.practices, sections: input.sections, programs: input.programs, excerpts: {} };
+  // Browsing lists the Library's own materials. Learn chapters and programs
+  // belong to their own pages, but the site's only search box leads here, so a
+  // search still finds them.
+  if (!q) {
+    return {
+      practices: input.practices,
+      sections: input.sections.filter((s) => isLibraryGuide(s.id)),
+      articles: input.articles,
+      programs: [],
+      excerpts: {},
+    };
+  }
 
   const practices = [...input.practices, ...input.subPractices]
     .filter((p) => matchesQuery(practiceSearchText(p), q))
     .sort((a, b) => a.order - b.order);
   const sections = input.sections.filter((s) => matchesQuery(sectionSearchText(s), q));
+  const articles = input.articles.filter((a) => matchesQuery(articleSearchText(a), q));
   const programs = input.programs.filter((p) => matchesQuery(programSearchText(p), q));
 
   const excerpts: Record<string, Excerpt> = {};
@@ -381,5 +420,5 @@ export function searchLibrary(input: LibrarySearchInput, query: string, locale: 
   for (const p of practices) put(excerptKey('practice', p.slug), practiceExcerpt(p, q, locale));
   for (const sec of sections) put(excerptKey('section', sec.slug), sectionExcerpt(sec, q, locale));
   for (const p of programs) put(excerptKey('program', p.slug), programExcerpt(p, q, locale));
-  return { practices, sections, programs, excerpts };
+  return { practices, sections, articles, programs, excerpts };
 }

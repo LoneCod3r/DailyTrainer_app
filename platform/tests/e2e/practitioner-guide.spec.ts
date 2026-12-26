@@ -170,7 +170,8 @@ for (const locale of ['bg', 'en'] as const) {
 }
 
 // The client's banner opens the guide: one rendition per language (its title is
-// part of the artwork), whole, between the page title and the in-page links.
+// part of the artwork, so the page shows no separate one), whole, between the
+// chapter label and the in-page links.
 test.describe('"What to Expect" banner', () => {
   const BANNER = { bg: 'what-to-expect.png', en: 'what-to-expect-en.png' } as const;
   const banner = (page: Page) => page.getByTestId('what-to-expect-banner');
@@ -182,21 +183,27 @@ test.describe('"What to Expect" banner', () => {
 
   for (const locale of ['bg', 'en'] as const) {
     for (const width of [1280, 375]) {
-      test(`shows the ${locale} image uncropped under the title at ${width}px`, async ({ page, baseURL }) => {
+      test(`shows the ${locale} image uncropped, with no separate title above it, at ${width}px`, async ({ page, baseURL }) => {
         await setLocale(page, locale, baseURL!);
         await page.setViewportSize({ width, height: 900 });
         await page.goto(PAGE);
         await expectBanner(page, locale);
-        // Decorative: the h1 already says the title.
+        // Decorative: the h1, kept for screen readers only, says the title.
         await expect(banner(page)).toHaveAttribute('alt', '');
 
-        const [box, title, nav, guide] = await Promise.all([
+        const heading = page.getByRole('heading', { level: 1 });
+        await expect(heading).toHaveText(chapter.title[locale]!);
+        const [box, title, eyebrow, nav, guide] = await Promise.all([
           banner(page).boundingBox(),
-          page.getByRole('heading', { level: 1 }).boundingBox(),
+          heading.boundingBox(),
+          heading.locator('xpath=preceding-sibling::p').boundingBox(),
           page.getByRole('navigation', { name: UI[locale].nav }).boundingBox(),
           page.getByTestId('practitioner-guide').boundingBox(),
         ]);
-        expect(box!.y).toBeGreaterThan(title!.y + title!.height);
+        // The title takes no visible room; the banner follows the chapter label
+        // at the column's normal gap (36px on phones, 45px from `sm`).
+        expect(Math.max(title!.width, title!.height)).toBeLessThanOrEqual(1);
+        expect(Math.abs(box!.y - (eyebrow!.y + eyebrow!.height) - (width < 640 ? 36 : 45))).toBeLessThan(1);
         expect(box!.y + box!.height).toBeLessThan(nav!.y);
         // As wide as the reading column, at the artwork's own shape.
         expect(Math.abs(box!.x - guide!.x)).toBeLessThan(1);

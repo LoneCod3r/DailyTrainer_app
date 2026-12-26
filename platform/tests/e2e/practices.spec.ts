@@ -41,7 +41,7 @@ test.describe('Practices — Start Here', () => {
   test('closing CTA: the question itself links to the first practice', async ({ page }) => {
     await page.goto('/practices/start-here');
     const main = page.getByRole('main');
-    await expect(main.getByRole('link', { name: 'Ready to begin?', exact: true })).toHaveAttribute(
+    await expect(main.getByRole('link', { name: 'Ready to try the practice? Begin →', exact: true })).toHaveAttribute(
       'href',
       '/practices/body-scan-1',
     );
@@ -122,9 +122,11 @@ test.describe('Practices — Library', () => {
     await page.goto('/practices/library');
     await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
     await expect(page.getByPlaceholder('Search the library…')).toBeVisible();
-    for (const label of ['All', 'Learn', 'Practices', 'Programs']) {
+    for (const label of ['All', 'Practical guides', 'Practices']) {
       await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible();
     }
+    // Programs have their own page: no tab here.
+    await expect(page.getByRole('main').getByRole('button', { name: 'Programs', exact: true })).toHaveCount(0);
 
     const result = page.getByRole('main').getByRole('link').first();
     await expect(result).toBeVisible();
@@ -220,6 +222,7 @@ test.describe('Practice session (signed out — this device only)', () => {
   test('begin → practice mode → finish records the practice on this device', async ({ page }) => {
     await page.goto(`/practices/${PRACTICE_WITH_INSTRUCTIONS}`);
 
+    await expect(page.getByTestId('practice-begin')).toHaveText('Begin'); // the label alone, no icon
     await page.getByTestId('practice-begin').click();
     // Signed-out visitors skip the check-ins (account-only) and go straight in.
     const mode = page.getByTestId('practice-mode');

@@ -1,164 +1,122 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { Badge } from '@/components/ui';
 import { clsx } from '@/lib/clsx';
 import { localize } from '@/modules/kuko-way/types';
-import { getProgramProduct } from '@/modules/commerce/catalog';
 import type { ResetProgram } from '@/modules/programs/types';
 import type { Locale } from '@/lib/i18n/locale';
 import type { DictKey } from '@/lib/i18n/dictionaries';
 
-// Compact card box shared by the Programs page cards (these tiles and the
-// membership FutureProductCard): same padding, centred content and one fixed
-// minimum height, tall enough for the longest content in either language, so
-// the cards keep the same size when the language changes. Colours and borders
-// are added by each card.
+// Card box of the Programs page's membership card (FutureProductCard):
+// padding, centred content and a fixed minimum height. Colours and borders
+// are added by the card.
 export const COMPACT_CARD_CLASS =
   'flex h-full min-h-[14rem] flex-col items-center gap-2 rounded-2xl border px-3 py-4 text-center';
 
-// Cover images for compact tiles (Programs page only), by program slug,
-// shown right below the top row in place of the visible title (the image
-// carries the program name). Such a tile is taller than a tile without one.
-// One banner per language, picked by the active locale: the client-supplied
-// Bulgarian banners (unchanged) and English versions of them, identical but
-// for the lettering (all 1747×900). The frame trims only thin strips of plain
-// background, keeping the logo, lettering and figure whole.
+// Cover images by program slug. One banner per language, picked by the active
+// locale: the client-supplied Bulgarian banners (unchanged) and English
+// versions of them, identical but for the lettering (all 1747×900).
 // Give a replaced image a new file name: optimised copies are cached by URL.
-const COMPACT_COVERS: Partial<Record<string, { src: Record<Locale, string>; position: string }>> = {
+//
+// Each banner has its own crop:
+// - `frame`: the narrowest shape it may be cropped to, so that enough of it
+//   stays visible. In a taller image area the frame keeps the full width,
+//   centred, and its top and bottom edges fade into `backdrop`.
+// - `position`: which part the crop keeps.
+// - `backdrop`: the banner's own colours along its top and bottom edges.
+// - `footer`: the same bottom colour behind the link, so that the banner and
+//   the link read as one surface.
+type Cover = { src: Record<Locale, string>; frame: string; position: string; backdrop: string; footer: string };
+const COVERS: Partial<Record<string, Cover>> = {
+  // 1, 3 and 7 days: logo and name in the middle (30–70% of the width); at
+  // least 72% of the width stays visible, with the leaves and waves around it.
   '1-day': {
     src: { bg: '/images/programs/reset-1-day.png', en: '/images/programs/reset-1-day-en.png' },
-    position: 'object-[50%_45%]',
+    frame: 'aspect-[7/5]',
+    position: 'object-[50%_35%]',
+    backdrop: 'from-[#f9e1c9] to-[#ecdcba]',
+    footer: 'bg-[#ecdcba]',
   },
   '3-days': {
     src: { bg: '/images/programs/reset-3-days.png', en: '/images/programs/reset-3-days-en.png' },
-    position: 'object-[50%_45%]',
+    frame: 'aspect-[7/5]',
+    position: 'object-[50%_35%]',
+    backdrop: 'from-[#f8e0c8] to-[#e9d9b8]',
+    footer: 'bg-[#e9d9b8]',
   },
   '7-days': {
     src: { bg: '/images/programs/reset-7-days.png', en: '/images/programs/reset-7-days-en.png' },
-    position: 'object-[50%_45%]',
+    frame: 'aspect-[7/5]',
+    position: 'object-[50%_35%]',
+    backdrop: 'from-[#f9e1c9] to-[#e9d8b9]',
+    footer: 'bg-[#e9d8b9]',
   },
+  // 28 days: a person on the left (11–45% of the width, 24–92% of the height)
+  // and the name on the right (up to 89%); both always stay whole.
   '28-days': {
     src: { bg: '/images/programs/reset-28-days.png', en: '/images/programs/reset-28-days-en.png' },
-    position: 'object-[50%_45%]',
+    frame: 'aspect-[25/16]',
+    position: 'object-[51%_79%]',
+    backdrop: 'from-[#f7e1cd] to-[#e0c2a1]',
+    footer: 'bg-[#e0c2a1]',
   },
 };
 
-// One Reset Program in a list (programs index, Practice hub). Its tagline
-// comes from the catalog (modules/commerce/catalog.ts); no price is shown
-// (programs are no longer sold through the website). The tile only ever
-// links to the program overview — never to a checkout. `compact` (Programs
-// page, five cards per row on large desktops) uses COMPACT_CARD_CLASS and a
-// smaller type scale; without it the tile is unchanged (Practice hub).
+// The edge fades. Bottom: always, into the footer's colour (short in wide
+// cards, where the 28-day person's feet are close to the edge). Top: only
+// where the cards are narrow enough to leave space above the banner.
+const EDGE_FADE =
+  '[mask-image:linear-gradient(to_bottom,black_97%,transparent)] max-[380px]:[mask-image:linear-gradient(to_bottom,transparent,black_10%,black_93%,transparent)] lg:[mask-image:linear-gradient(to_bottom,transparent,black_10%,black_93%,transparent)]';
+
+// One Reset Program on the Programs page: its banner, which has the program
+// name drawn in, and "View program" below it — nothing else. The title is the
+// image's alt text, so it is never written twice. Same minimum height as the
+// membership card (COMPACT_CARD_CLASS), so all five cards match; the banner
+// takes all the height above the link. The card only ever links to the
+// program overview — never to a checkout.
 export function ProgramTile({
   program,
   locale,
   t,
-  compact = false,
 }: {
   program: ResetProgram;
   locale: Locale;
   t: (key: DictKey, vars?: Record<string, string | number>) => string;
-  compact?: boolean;
 }) {
-  const length = program.lengthDays === 1 ? t('resetPrograms.oneDay') : t('resetPrograms.days', { count: program.lengthDays });
-  const product = getProgramProduct(program.slug);
-  const phaseNames = program.phases.map((phase) => localize(phase.title, locale).value);
-  const cover = compact ? COMPACT_COVERS[program.slug] : undefined;
-  // Top: day label and status badge. Body: title, tagline and phases — in
-  // compact mode it fills the space between the top row and the action and
-  // is centred vertically in it; otherwise everything renders as before.
-  const header = (
-    <div className={clsx('flex items-center gap-2', compact ? 'flex-wrap justify-center gap-1.5' : 'justify-between')}>
-      <span className={clsx('font-semibold uppercase tracking-wide text-clay', compact ? 'text-xs' : 'text-sm')}>{length}</span>{' '}
-      {!program.published && <Badge tone="neutral">{t('resetPrograms.previewBadge')}</Badge>}
-    </div>
-  );
-  const body = (
-    <>
-      <span
-        className={clsx(
-          'font-serif text-ink-900',
-          compact ? 'text-lg leading-snug' : 'text-3xl leading-tight',
-          // The cover image already shows the program name, so the title is
-          // visually hidden there; screen readers still get it (the image is
-          // decorative, alt="") and it stays the link's name in both languages.
-          cover && 'sr-only',
-        )}
-      >
-        {localize(program.title, locale).value}
-      </span>
-      {cover && (
-        // Directly below the title, the width of the card's content; 16:9 on
-        // the 5-column desktop row (trims only the plain background at the
-        // sides), 2:1 elsewhere so the single-card rows (phone, tablet) don't
-        // grow too tall.
-        <span className="relative my-2 block aspect-[2/1] w-full overflow-hidden rounded-xl xl:aspect-[16/9]">
-          <Image
-            src={cover.src[locale]}
-            alt=""
-            fill
-            // Rendered widths at the 112.5% root: ~206px (5 columns), ~350px (2 columns / phone).
-            sizes="(min-width: 1280px) 15vw, (min-width: 640px) 45vw, 100vw"
-            className={clsx('object-cover', cover.position)}
-          />
-        </span>
-      )}
-      {product?.tagline && (
-        <span className={clsx('text-ink-700', compact ? 'text-xs' : 'text-sm')}>{localize(product.tagline, locale).value}</span>
-      )}
-      {program.phases.length > 1 &&
-        (compact ? (
-          // Compact: the phases on exactly two lines (split after the first
-          // half), at a size where each half fits the narrowest card. The block
-          // takes the layout height of ONE line (h-4, like a tile's tagline), so
-          // the centred title sits exactly where the other tiles' titles do; the
-          // second line is drawn below it, in the free space above the action.
-          // With a cover photo the card is laid out top to bottom, so the block
-          // simply takes both lines.
-          <span className={clsx('block text-[0.625rem] leading-4 text-ink-500', !cover && 'h-4')}>
-            <span className="block">
-              {phaseNames.slice(0, Math.ceil(phaseNames.length / 2)).join(' · ')} ·
-            </span>
-            <span className="block">{phaseNames.slice(Math.ceil(phaseNames.length / 2)).join(' · ')}</span>
-          </span>
-        ) : (
-          <span className="text-sm text-ink-500">{phaseNames.join(' · ')}</span>
-        ))}
-    </>
-  );
+  const title = localize(program.title, locale).value;
+  const cover = COVERS[program.slug];
   return (
     <Link
       href={`/practices/programs/${program.slug}`}
-      className={clsx(
-        'group transition-shadow hover:shadow-soft',
-        compact
-          ? clsx(
-              COMPACT_CARD_CLASS,
-              'border-sand-200 bg-surface',
-              // Taller than its neighbours: on the one-row desktop grid it spans
-              // a second (implicit) row, so the first row keeps the other
-              // cards' height instead of stretching them to this one.
-              cover && 'xl:row-span-2',
-            )
-          : 'flex h-full flex-col gap-4 rounded-2xl border border-sand-200 bg-surface p-6',
-      )}
+      className="group flex h-full min-h-[14rem] flex-col overflow-hidden rounded-2xl border border-sand-200 bg-surface text-center transition-shadow hover:shadow-soft"
       data-testid={`program-tile-${program.slug}`}
     >
-      {header}
-      {compact ? (
-        // With a cover the body starts right below the top row, so the images
-        // line up across a row; any spare height goes above the action.
-        <div className={clsx('flex flex-1 flex-col items-center gap-2', cover ? 'self-stretch justify-start' : 'justify-center')}>
-          {body}
-        </div>
-      ) : (
-        body
-      )}
-      <div className={clsx('mt-auto flex flex-col gap-3', compact ? 'items-center' : 'pt-2')}>
-        <span className="text-sm font-medium text-link motion-safe:transition-transform motion-safe:group-hover:translate-x-1">
-          {t('pricing.viewProgram')} →
+      {cover ? (
+        <span className={clsx('relative block min-h-0 flex-1 bg-gradient-to-b from-50% to-85%', cover.backdrop)}>
+          <span className={clsx('absolute inset-x-0 top-1/2 max-h-full min-w-full -translate-y-1/2', cover.frame, EDGE_FADE)}>
+            <Image
+              src={cover.src[locale]}
+              alt={title}
+              fill
+              // object-cover draws the banner up to 410px wide in narrow cards.
+              sizes="(min-width: 1024px) 410px, (min-width: 640px) max(50vw, 410px), max(100vw, 410px)"
+              className={clsx('object-cover', cover.position)}
+            />
+          </span>
         </span>
-      </div>
+      ) : (
+        // A program without a banner still needs its name.
+        <span className="block px-3 pt-4 font-serif text-lg text-ink-900">{title}</span>
+      )}{' '}
+      {/* The banner colours are light in both themes, so the text on them is
+          always dark. */}
+      <span
+        className={clsx(
+          'block shrink-0 px-3 py-2 text-sm font-medium group-hover:underline',
+          cover ? clsx('text-night', cover.footer) : 'text-link',
+        )}
+      >
+        {t('pricing.viewProgram')}
+      </span>
     </Link>
   );
 }

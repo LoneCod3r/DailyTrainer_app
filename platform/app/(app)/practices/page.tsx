@@ -48,10 +48,13 @@ const QUOTE_MARKS: Record<Locale, [string, string]> = {
 // page (`/practices/programs`), and Library isn't previewed here either: both
 // are already one tap away in the global nav, so repeating them on this page
 // would just duplicate those entry points.
-export default function PracticesPage() {
+export default function PracticesPage({ searchParams }: { searchParams: { from?: string | string[] } }) {
   const locale = getLocale();
   const t = getT(locale);
   const overview = getPracticeOverview();
+  // Opened from Learn's "About the Practice" link: pass that context on, so the
+  // chapter still reads as part of Learn (chapterContext in handbook.ts).
+  const whatToExpectHref = searchParams.from === 'learn' ? `${WHAT_TO_EXPECT_HREF}?from=learn` : WHAT_TO_EXPECT_HREF;
 
   return (
     <Container className="flex flex-col gap-10 py-8 sm:gap-14">
@@ -119,7 +122,7 @@ export default function PracticesPage() {
         <div className="flex flex-col gap-6 sm:flex-1">
           <div className="text-center">
             <p className="text-xs font-semibold uppercase tracking-wide text-link">{t('nav.practices')}</p>
-            <h2 id="about-the-practice-title" className="mt-1 font-serif text-2xl text-ink-900 sm:text-3xl">
+            <h2 id="about-the-practice-title" className="mt-1 scroll-mt-24 font-serif text-2xl text-ink-900 sm:text-3xl">
               {t('practices.aboutTitle')}
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-base leading-relaxed text-ink-700">{localize(overview.intro, locale).value}</p>
@@ -137,7 +140,7 @@ export default function PracticesPage() {
           {/* The practitioner's guide on the Start Here "What to Expect" step. */}
           <p className="text-center">
             <Link
-              href={WHAT_TO_EXPECT_HREF}
+              href={whatToExpectHref}
               data-testid="practices-what-to-expect-link"
               className="text-sm font-medium text-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
             >

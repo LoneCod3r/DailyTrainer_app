@@ -94,7 +94,9 @@ export function HandbookSectionArticle({
   next,
   end,
   lead,
+  titleInLead = false,
   articleHeading,
+  hrefOf = handbookSectionHref,
 }: {
   section: StartHereSection;
   locale: Locale;
@@ -108,14 +110,19 @@ export function HandbookSectionArticle({
   // Content shown between the title and the chapter (the practitioner's
   // guide on the "What to Expect" step).
   lead?: ReactNode;
+  // The lead's artwork already shows the title: the h1 (and its accent line)
+  // is then not displayed, only kept for screen readers and search engines.
+  titleInLead?: boolean;
   // With `lead`: the chapter then sits under its own anchored h2 (and its
   // subsection titles become h3), so the page keeps one heading outline.
   // `note` is a short line under that heading (which guidance applies).
   articleHeading?: { id: string; title: string; note?: string };
+  // How previous / next link to a chapter (Learn keeps its own context).
+  hrefOf?: (section: StartHereSection) => string;
 }) {
   const t = getT(locale);
   const title = localize(section.title, locale);
-  const forward = next ? { href: handbookSectionHref(next), label: localize(next.title, locale).value } : end;
+  const forward = next ? { href: hrefOf(next), label: localize(next.title, locale).value } : end;
   const SubHeading = articleHeading ? 'h3' : 'h2';
 
   return (
@@ -127,8 +134,10 @@ export function HandbookSectionArticle({
 
         <header className="flex flex-col gap-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-link">{eyebrow}</p>
-          <h1 className="text-balance font-serif text-3xl leading-tight text-ink-900 sm:text-4xl">{title.value}</h1>
-          <span aria-hidden className="mt-1 h-0.5 w-10 rounded-full bg-clay-fill" />
+          <h1 className={titleInLead ? 'sr-only' : 'text-balance font-serif text-3xl leading-tight text-ink-900 sm:text-4xl'}>
+            {title.value}
+          </h1>
+          {!titleInLead && <span aria-hidden className="mt-1 h-0.5 w-10 rounded-full bg-clay-fill" />}
         </header>
       </div>
 
@@ -187,7 +196,7 @@ export function HandbookSectionArticle({
           }
         >
           {prev && (
-            <Link href={handbookSectionHref(prev)} className={NAV_LINK}>
+            <Link href={hrefOf(prev)} className={NAV_LINK}>
               <span className={NAV_LABEL}>{t('practiceSession.previous')}</span>
               <span className={NAV_TITLE}>{localize(prev.title, locale).value}</span>
             </Link>

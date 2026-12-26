@@ -190,10 +190,10 @@ export const FAQ: FaqEntry[] = [
   {
     id: 'learn',
     question: { bg: 'Какво има в „Знание“?', en: 'What is in Learn?' },
-    keywords: ['learn', 'article', 'handbook', 'fascia', 'chapter', 'read', 'знание', 'статия', 'статии', 'наръчник', 'фасци', 'глав', 'чета', 'прочет'],
+    keywords: ['learn', 'handbook', 'fascia', 'chapter', 'read', 'знание', 'наръчник', 'фасци', 'глав', 'чета', 'прочет'],
     answer: {
-      bg: '„Знание“ е справочната част за тялото и фасцията: главите от наръчника – развитието на обучението по фасциални маневри, какво е фасция, какво е фасциална маневра, зоните на тялото и основите на тялото – както и статиите. Можеш да го четеш по всяко време, независимо дали практикуваш.',
-      en: 'Learn is the reference part about the body and fascia: the handbook chapters – the development of fascial maneuver training, what fascia is, what a fascial maneuver is, the body zones and the foundations of the body – plus the articles. You can read it at any time, whether or not you practise.',
+      bg: '„Знание“ обяснява KUKO WAY с главите от наръчника: въведение, какво е KUKO WAY, нашите убеждения, основите на фасцията, какво да очакваш, развитието на обучението по фасциални маневри, какво е фасция, какво е фасциална маневра, зоните на тялото и основите на тялото. Можеш да го четеш по всяко време, независимо дали практикуваш.',
+      en: 'Learn explains KUKO WAY through the handbook chapters: the introduction, what KUKO WAY is, our beliefs, the foundations of fascia, what to expect, the development of fascial maneuver training, what fascia is, what a fascial maneuver is, the body zones and the foundations of the body. You can read it at any time, whether or not you practise.',
     },
     links: [{ href: '/learn', label: { bg: 'Отвори „Знание“', en: 'Open Learn' } }],
   },
@@ -208,6 +208,35 @@ export const FAQ: FaqEntry[] = [
     links: [
       { href: '/practices', label: { bg: 'Виж практиките', en: 'See the practices' } },
       { href: '/practices/library', label: { bg: 'Отвори библиотеката', en: 'Open the Library' } },
+    ],
+  },
+  {
+    // What the Library lists and what its search also finds
+    // (components/practices/LibraryBrowser.tsx).
+    id: 'library',
+    question: { bg: 'Какво има в „Библиотека“?', en: 'What is in the Library?' },
+    keywords: [],
+    whenAll: [['library', 'библиотек'], ['what', 'contain', 'include', 'какво', 'какви', 'съдърж', 'включва']],
+    answer: {
+      bg: '„Библиотека“ събира практичните материали: ръководството „Съвети за начало“ и всички практики, а когато има публикувани статии – и тях. Търсенето там намира и главите от „Знание“ и програмите.',
+      en: 'The Library brings together the practical resources: the guide Tips for Getting Started and all the practices, plus articles whenever any are published. Its search also finds the Learn chapters and the programs.',
+    },
+    links: [{ href: '/practices/library', label: { bg: 'Отвори библиотеката', en: 'Open the Library' } }],
+  },
+  {
+    // Articles are database content: Ted can't see which are published.
+    id: 'articles',
+    question: { bg: 'Къде са статиите?', en: 'Where are the articles?' },
+    keywords: [],
+    whenAll: [['article', 'статия', 'статии']],
+    answer: {
+      bg: 'Публикуваните статии се показват в „Библиотека“ и на страницата „Актуална информация“. Не виждам оттук кои са публикувани в момента. За тялото и фасцията можеш да четеш и в „Знание“.',
+      en: 'Published articles appear in the Library and on the Latest Information page. I can’t see from here which ones are published right now. You can also read about the body and fascia in Learn.',
+    },
+    links: [
+      { href: '/practices/library', label: { bg: 'Отвори библиотеката', en: 'Open the Library' } },
+      { href: '/blog', label: { bg: 'Отвори „Актуална информация“', en: 'Open Latest Information' } },
+      { href: '/learn', label: { bg: 'Отвори „Знание“', en: 'Open Learn' } },
     ],
   },
   {

@@ -1,14 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { clsx } from '@/lib/clsx';
 import { Card, EmptyState } from '@/components/ui';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
+import type { DictKey } from '@/lib/i18n/dictionaries';
+import type { Locale } from '@/lib/i18n/locale';
 import { localize, type Practice, type StartHereSection } from '@/modules/kuko-way/types';
 import type { ResetProgram } from '@/modules/programs/types';
-import { handbookSectionHref } from '@/modules/kuko-way/handbook';
+import { isLibraryGuide, learnChapterHref, libraryGuideHref } from '@/modules/kuko-way/handbook';
 import {
   excerptKey,
   librarySearchHref,
@@ -16,10 +19,12 @@ import {
   resultNumberStarts,
   resultsCountKey,
   searchLibrary,
+  type Excerpt,
+  type LibraryArticle,
 } from '@/modules/kuko-way/search';
 import { SearchExcerpt } from './SearchExcerpt';
 
-type Category = 'all' | 'learn' | 'practices' | 'programs';
+type Category = 'all' | 'guides' | 'practices' | 'articles';
 
 // Search-result numbers: plain sans digits so "1" can't read as "I" (the
 // serif display face uses old-style figures). Browsing keeps the serif "01".
@@ -29,14 +34,36 @@ function stepCountOf(practice: Practice): number | undefined {
   return practice.instructions?.reduce((n, group) => n + group.steps.length, 0);
 }
 
+// The "Guides" banner heading the Library. Its title is part of the artwork, so
+// each locale gets its own rendition (sources/credits:
+// public/images/learn/CREDITS.md). Give a replaced image a new file name:
+// optimised copies are cached by URL.
+const GUIDES_BANNER: Record<Locale, string> = {
+  bg: '/images/learn/guides-bg.webp',
+  en: '/images/learn/guides-en.webp',
+};
+
+function GroupHeader({ label, description }: { label: string; description?: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-link sm:text-sm">{label}</h2>
+      {description && <p className="font-serif text-xl text-ink-900 sm:text-2xl">{description}</p>}
+    </div>
+  );
+}
+
 // Library's search + category browsing. Content is small and static (Day 2
 // scope explicitly says "do not overbuild filtering") so this filters
 // client-side over data already fetched server-side — no search API needed.
 //
-// Redesigned from a repetitive card-grid browser into an editorial "archive
-// index": a numbered list for Learn, a single featured practice + compact
-// scan list for Practices, and a quiet list for Programs — kept lighter than
-// the entry-point zones on the main /practices page. Search
+// The Library lists practical resources: guides, practices and, once any are
+// published, articles. Learn chapters and programs have their own pages and
+// are never browsed here; they appear only as labelled results of a search on
+// the All tab, because the site's search box opens this page.
+//
+// An editorial "archive index" rather than a card grid: a numbered list for
+// the guides, a single featured practice + compact scan list for Practices —
+// kept lighter than the entry-point zones on the main /practices page. Search
 // deliberately stays a plain filtered list rather than the editorial
 // treatment, since search is a utility flow, not a browsing one.
 //
@@ -46,13 +73,15 @@ function stepCountOf(practice: Practice): number | undefined {
 export function LibraryBrowser({
   practices,
   subPractices = [],
-  startHereSections,
+  sections,
+  articles,
   programs,
   initialQuery = '',
 }: {
   practices: Practice[];
   subPractices?: Practice[];
-  startHereSections: StartHereSection[];
+  sections: StartHereSection[];
+  articles: LibraryArticle[];
   programs: ResetProgram[];
   initialQuery?: string;
 }) {
@@ -99,28 +128,44 @@ export function LibraryBrowser({
   const {
     practices: filteredPractices,
     sections: filteredSections,
+    articles: filteredArticles,
     programs: filteredPrograms,
     excerpts,
   } = useMemo(
-    () => searchLibrary({ practices, subPractices, sections: startHereSections, programs }, q, locale),
-    [practices, subPractices, startHereSections, programs, q, locale],
+    () => searchLibrary({ practices, subPractices, sections, articles, programs }, q, locale),
+    [practices, subPractices, sections, articles, programs, q, locale],
   );
 
-  const totalResults = filteredPractices.length + filteredSections.length + filteredPrograms.length;
-  const showLearn = category === 'all' || category === 'learn';
-  const showPractices = category === 'all' || category === 'practices';
-  const showPrograms = category === 'all' || category === 'programs';
+  const guides = filteredSections.filter((s) => isLibraryGuide(s.id));
+  const learnChapters = filteredSections.filter((s) => !isLibraryGuide(s.id));
+  const totalResults =
+    filteredSections.length + filteredPractices.length + filteredArticles.length + filteredPrograms.length;
+  const all = category === 'all';
+  const visible = {
+    guides: all || category === 'guides',
+    practices: all || category === 'practices',
+    articles: all || category === 'articles',
+    learn: all,
+    programs: all,
+  };
   // While searching, every visible result is numbered 1, 2, 3… in display order.
   const starts = resultNumberStarts(
-    { sections: filteredSections.length, practices: filteredPractices.length, programs: filteredPrograms.length },
-    { learn: showLearn, practices: showPractices, programs: showPrograms },
+    {
+      guides: guides.length,
+      practices: filteredPractices.length,
+      articles: filteredArticles.length,
+      learn: learnChapters.length,
+      programs: filteredPrograms.length,
+    },
+    visible,
   );
 
-  const categories: { id: Category; labelKey: 'library.categoryAll' | 'library.categoryLearn' | 'library.categoryPractices' | 'library.categoryPrograms' }[] = [
+  const categories: { id: Category; labelKey: DictKey }[] = [
     { id: 'all', labelKey: 'library.categoryAll' },
-    { id: 'learn', labelKey: 'library.categoryLearn' },
+    { id: 'guides', labelKey: 'library.categoryGuides' },
     { id: 'practices', labelKey: 'library.categoryPractices' },
-    { id: 'programs', labelKey: 'library.categoryPrograms' },
+    // No empty tab while nothing is published.
+    ...(articles.length > 0 ? [{ id: 'articles' as const, labelKey: 'library.categoryArticles' as const }] : []),
   ];
 
   // The featured practice is only shown while browsing (not while searching,
@@ -162,6 +207,22 @@ export function LibraryBrowser({
         </form>
       </div>
 
+      {/* Browsing only, so search results start right below the field. The
+          whole image, never cropped; max-w-xl is 648px at the site's 18px root
+          font size. */}
+      {!q && (
+        <Image
+          src={GUIDES_BANNER[locale]}
+          alt={t('library.guidesBannerAlt')}
+          width={1747}
+          height={900}
+          priority
+          sizes="(min-width: 702px) 648px, 100vw"
+          className="block h-auto w-full max-w-xl rounded-2xl"
+          data-testid="library-guides-banner"
+        />
+      )}
+
       {q && (
         <p className="text-sm text-ink-500">
           {t(resultsCountKey(totalResults), { count: totalResults })}
@@ -172,46 +233,14 @@ export function LibraryBrowser({
         <EmptyState title={t('library.noResultsTitle')} description={t('library.noResultsDesc')} />
       ) : (
         <div className="flex flex-col gap-12 sm:gap-16">
-          {showLearn && filteredSections.length > 0 && (
-            <section className="flex flex-col gap-5">
-              <div className="flex flex-col gap-1">
-                <h2 className="text-xs font-semibold uppercase tracking-wide text-link sm:text-sm">
-                  {t('library.categoryLearn')}
-                </h2>
-                <p className="font-serif text-xl text-ink-900 sm:text-2xl">{t('library.handbookDesc')}</p>
-              </div>
-              <ol className="flex list-none flex-col divide-y divide-sand-100">
-                {filteredSections.map((section, index) => (
-                  <li key={section.id}>
-                    <Link
-                      href={handbookSectionHref(section)}
-                      className="group flex items-center gap-4 py-3.5 sm:py-4"
-                    >
-                      <span className={q ? RESULT_NUMBER : 'w-8 shrink-0 font-serif text-base text-ink-300 sm:w-10 sm:text-lg'}>
-                        {q ? starts.sections + index : String(index + 1).padStart(2, '0')}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm text-ink-900 group-hover:text-link sm:text-base">
-                          {localize(section.title, locale).value}
-                        </span>
-                        {excerpts[excerptKey('section', section.slug)] && (
-                          <SearchExcerpt excerpt={excerpts[excerptKey('section', section.slug)]} />
-                        )}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="shrink-0 text-link opacity-70 transition-transform motion-safe:group-hover:translate-x-1"
-                      >
-                        →
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
+          {visible.guides && guides.length > 0 && (
+            <section className="flex flex-col gap-5" data-testid="library-guides">
+              <GroupHeader label={t('library.categoryGuides')} description={t('library.guidesDesc')} />
+              <ChapterList chapters={guides} hrefOf={libraryGuideHref} excerpts={excerpts} firstNumber={q ? starts.guides : undefined} />
             </section>
           )}
 
-          {showPractices && filteredPractices.length > 0 && (
+          {visible.practices && filteredPractices.length > 0 && (
             <section className="flex flex-col gap-6">
               <div className="flex flex-col gap-1">
                 <h2 className="text-xs font-semibold uppercase tracking-wide text-link sm:text-sm">
@@ -297,14 +326,49 @@ export function LibraryBrowser({
             </section>
           )}
 
-          {showPrograms && filteredPrograms.length > 0 && (
-            <section className="flex flex-col gap-5">
-              <div className="flex flex-col gap-1">
-                <h2 className="text-xs font-semibold uppercase tracking-wide text-link sm:text-sm">
-                  {t('library.categoryPrograms')}
-                </h2>
-                <p className="font-serif text-xl text-ink-900 sm:text-2xl">{t('resetPrograms.pageSubtitle')}</p>
+          {visible.articles && filteredArticles.length > 0 && (
+            <section className="flex flex-col gap-5" data-testid="library-articles">
+              <div className="flex items-end justify-between gap-3">
+                <GroupHeader label={t('library.categoryArticles')} />
+                <Link href="/blog" className="shrink-0 text-sm font-medium text-link hover:underline">
+                  {t('library.viewAllArticles')} →
+                </Link>
               </div>
+              <ul className="flex list-none flex-col divide-y divide-sand-100">
+                {filteredArticles.map((article, index) => (
+                  <li key={article.slug}>
+                    <Link href={`/blog/${article.slug}`} className="group flex items-center gap-4 py-3.5 sm:py-4">
+                      {q && <span className={RESULT_NUMBER}>{starts.articles + index}</span>}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm text-ink-900 group-hover:text-link sm:text-base">{article.title}</span>
+                        {article.excerpt && (
+                          <span className="mt-1 block text-sm leading-relaxed text-ink-500">{article.excerpt}</span>
+                        )}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0 text-link opacity-70 transition-transform motion-safe:group-hover:translate-x-1"
+                      >
+                        →
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {/* Search only: found elsewhere on the site. */}
+          {visible.learn && learnChapters.length > 0 && (
+            <section className="flex flex-col gap-5" data-testid="library-results-learn">
+              <GroupHeader label={t('nav.learn')} description={t('learn.pageSubtitle')} />
+              <ChapterList chapters={learnChapters} hrefOf={learnChapterHref} excerpts={excerpts} firstNumber={starts.learn} />
+            </section>
+          )}
+
+          {visible.programs && filteredPrograms.length > 0 && (
+            <section className="flex flex-col gap-5" data-testid="library-results-programs">
+              <GroupHeader label={t('library.categoryPrograms')} description={t('resetPrograms.pageSubtitle')} />
               <ul className="flex list-none flex-col divide-y divide-sand-100">
                 {filteredPrograms.map((program, index) => (
                   <li key={program.slug}>
@@ -345,5 +409,50 @@ export function LibraryBrowser({
         </div>
       )}
     </div>
+  );
+}
+
+// Handbook chapters as a numbered list: "01" while browsing, or running result
+// numbers from `firstNumber` while searching.
+function ChapterList({
+  chapters,
+  hrefOf,
+  excerpts,
+  firstNumber,
+}: {
+  chapters: StartHereSection[];
+  hrefOf: (section: StartHereSection) => string;
+  excerpts: Record<string, Excerpt>;
+  firstNumber?: number;
+}) {
+  const { locale } = useLocale();
+  const searching = firstNumber !== undefined;
+  return (
+    <ol className="flex list-none flex-col divide-y divide-sand-100">
+      {chapters.map((section, index) => {
+        const excerpt = excerpts[excerptKey('section', section.slug)];
+        return (
+          <li key={section.id}>
+            <Link href={hrefOf(section)} className="group flex items-center gap-4 py-3.5 sm:py-4">
+              <span className={searching ? RESULT_NUMBER : 'w-8 shrink-0 font-serif text-base text-ink-300 sm:w-10 sm:text-lg'}>
+                {searching ? firstNumber + index : String(index + 1).padStart(2, '0')}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm text-ink-900 group-hover:text-link sm:text-base">
+                  {localize(section.title, locale).value}
+                </span>
+                {excerpt && <SearchExcerpt excerpt={excerpt} />}
+              </span>
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-link opacity-70 transition-transform motion-safe:group-hover:translate-x-1"
+              >
+                →
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

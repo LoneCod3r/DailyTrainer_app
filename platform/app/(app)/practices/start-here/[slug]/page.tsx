@@ -9,11 +9,19 @@ import { getT } from '@/lib/i18n/dictionaries';
 import type { Locale } from '@/lib/i18n/locale';
 import {
   getHandbookSectionBySlug,
+  getLearnChapters,
   getPractitionerGuide,
   getStartHereSections,
   getStartHereSectionBySlug,
 } from '@/modules/kuko-way/service';
-import { GUIDE_HANDBOOK_ANCHOR, handbookSectionHref, START_HERE_PHASES, WHAT_TO_EXPECT_ID } from '@/modules/kuko-way/handbook';
+import {
+  chapterContext,
+  GUIDE_HANDBOOK_ANCHOR,
+  handbookSectionHref,
+  learnChapterHref,
+  START_HERE_PHASES,
+  WHAT_TO_EXPECT_ID,
+} from '@/modules/kuko-way/handbook';
 
 // The "What to Expect" banner has its title baked into the artwork, so each
 // locale gets its own rendition (sources/credits:
@@ -30,8 +38,16 @@ export function generateStaticParams() {
 
 // A Start Here chapter (orientation / first steps). Chapters that now live in
 // Learn (modules/kuko-way/handbook.ts) permanently redirect to their single
-// home there, so older links and bookmarks keep working.
-export default function StartHereSectionPage({ params }: { params: { slug: string } }) {
+// home there, so older links and bookmarks keep working. Opened from Learn or
+// the Library (?from=…), the page shows that context instead of the Start Here
+// step.
+export default function StartHereSectionPage({
+  params,
+  searchParams,
+}: {
+  params: { slug: string };
+  searchParams: { from?: string | string[] };
+}) {
   const section = getStartHereSectionBySlug(params.slug);
   if (!section) {
     const moved = getHandbookSectionBySlug(params.slug);
@@ -41,15 +57,30 @@ export default function StartHereSectionPage({ params }: { params: { slug: strin
 
   const locale = getLocale();
   const t = getT(locale);
-  const sections = getStartHereSections();
+  const context = chapterContext(section.id, searchParams.from);
+  const sections = context === 'learn' ? getLearnChapters() : getStartHereSections();
   const index = sections.findIndex((s) => s.id === section.id);
   // "Step 4 of 6 · How to practise" — which part of the journey
   // this chapter belongs to.
   const phase = START_HERE_PHASES.find((p) => p.sectionIds.includes(section.id));
   const step = t('startHere.journeyLabel', { step: index + 1, total: sections.length });
+  const surroundings =
+    context === 'library'
+      ? { backHref: '/practices/library', backLabel: t('library.title'), eyebrow: t('library.categoryGuides') }
+      : {
+          prev: sections[index - 1],
+          next: sections[index + 1],
+          ...(context === 'learn'
+            ? { backHref: '/learn', backLabel: t('learn.pageTitle'), eyebrow: t('learn.chaptersTitle'), hrefOf: learnChapterHref }
+            : {
+                backHref: '/practices/start-here',
+                backLabel: t('nav.startHere'),
+                eyebrow: phase ? `${step} · ${t(phase.labelKey)}` : step,
+              }),
+        };
   // The last chapter ("What to Expect") closes the sequence: no "next" link —
   // instead a small centred way back to the Start Here index.
-  const isLast = index === sections.length - 1;
+  const isLast = !context && index === sections.length - 1;
   // "What to Expect" leads with the client's practitioner's guide — the
   // current, authoritative guidance; the handbook chapter follows under "More
   // from the Handbook", with a note that the guide applies where they differ.
@@ -60,17 +91,15 @@ export default function StartHereSectionPage({ params }: { params: { slug: strin
       <HandbookSectionArticle
         section={section}
         locale={locale}
-        backHref="/practices/start-here"
-        backLabel={t('nav.startHere')}
-        eyebrow={phase ? `${step} · ${t(phase.labelKey)}` : step}
-        prev={sections[index - 1]}
-        next={sections[index + 1]}
+        {...surroundings}
+        titleInLead={withGuide}
         lead={
           withGuide ? (
             <>
               {/* The guide's cover: the whole image at the reading column's
-                  width, never cropped. Decorative (alt=""): the page's h1
-                  already says its title. `sizes` is in px because the column
+                  width, never cropped. It shows the page title itself, so the
+                  h1 is for screen readers only (titleInLead) and the image
+                  stays decorative (alt=""). `sizes` is in px because the column
                   (max-w-xl) is 648px at the site's 18px root font size. */}
               <Image
                 src={WHAT_TO_EXPECT_BANNER[locale]}

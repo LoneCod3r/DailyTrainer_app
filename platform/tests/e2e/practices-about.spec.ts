@@ -121,3 +121,85 @@ test('Practice hub "About the practice" fits a phone screen without horizontal s
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
 });
+
+for (const locale of ['bg', 'en'] as const) {
+  for (const [device, width, height] of [['desktop', 1280, 800], ['mobile', 375, 812]] as const) {
+    test(`Learn's link opens "About the practice" below the fixed header (${locale}, ${device})`, async ({ page, context, baseURL }) => {
+      await context.addCookies([{ name: 'ptd_locale', value: locale, url: baseURL! }]);
+      await page.setViewportSize({ width, height });
+      await page.goto('/learn');
+      await page.getByRole('main').getByRole('link', { name: `${expected[locale].heading} →`, exact: true }).click();
+      await expect(page).toHaveURL('/practices?from=learn#about-the-practice-title');
+
+      const heading = page.getByRole('heading', { level: 2, name: expected[locale].heading, exact: true });
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      // Clear of the header, and near the top rather than merely on screen.
+      const gap = () =>
+        heading.evaluate((el) => el.getBoundingClientRect().top - document.querySelector('header')!.getBoundingClientRect().bottom);
+      await expect.poll(gap).toBeGreaterThanOrEqual(0);
+      await expect.poll(gap).toBeLessThan(80);
+
+      // A plain link to the page still opens at its top.
+      await page.goto('/practices');
+      await expect(heading).toBeVisible();
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    });
+  }
+}
+
+// The section's "What to Expect" link keeps the Learn context when the visitor
+// came from Learn, and otherwise opens the Start Here step.
+const CHAPTER = '/practices/start-here/kakvo-da-ochakvate';
+const chapterText = {
+  bg: { learnLabel: 'Опознай KUKO WAY', learn: '← Знание', startHere: '← Започни тук', step: 'Стъпка 6 от 6', anyStep: /Стъпка \d от 6/, previous: /^Назад/, next: /^Напред/ },
+  en: { learnLabel: 'Discover KUKO WAY', learn: '← Learn', startHere: '← Start Here', step: 'Step 6 of 6', anyStep: /Step \d of 6/, previous: /^Previous/, next: /^Next/ },
+} as const;
+
+for (const locale of ['bg', 'en'] as const) {
+  for (const [device, width, height] of [['desktop', 1280, 800], ['mobile', 375, 812]] as const) {
+    test.describe(`"What to Expect" from the Practice hub (${locale}, ${device})`, () => {
+      const text = chapterText[locale];
+
+      test.beforeEach(async ({ page, context, baseURL }) => {
+        await context.addCookies([{ name: 'ptd_locale', value: locale, url: baseURL! }]);
+        await page.setViewportSize({ width, height });
+      });
+
+      test('Learn → About the Practice → What to Expect stays in Learn', async ({ page }) => {
+        const main = page.getByRole('main');
+        await page.goto('/learn');
+        await main.getByRole('link', { name: `${expected[locale].heading} →`, exact: true }).click();
+        await expect(page).toHaveURL('/practices?from=learn#about-the-practice-title');
+        await page.getByTestId('practices-what-to-expect-link').click();
+
+        await expect(page).toHaveURL(`${CHAPTER}?from=learn`);
+        await expect(main.getByText(text.learnLabel, { exact: true })).toBeVisible();
+        await expect(main.getByText(text.anyStep)).toHaveCount(0);
+        await expect(main.getByRole('link', { name: text.previous })).toHaveAttribute(
+          'href',
+          '/practices/start-here/osnovi-na-fastsiyata?from=learn',
+        );
+        await expect(main.getByRole('link', { name: text.next })).toHaveAttribute('href', '/learn/razvitie-na-obuchenieto');
+        await main.getByRole('link', { name: text.learn, exact: true }).click();
+        await expect(page).toHaveURL('/learn');
+      });
+
+      test('without the Learn context it is still Step 6 of 6', async ({ page }) => {
+        const main = page.getByRole('main');
+        const link = page.getByTestId('practices-what-to-expect-link');
+        // An unknown context is ignored.
+        await page.goto('/practices?from=other');
+        await expect(link).toHaveAttribute('href', CHAPTER);
+
+        await page.goto('/practices');
+        await expect(link).toHaveAttribute('href', CHAPTER);
+        await link.click();
+        await expect(page).toHaveURL(CHAPTER);
+        await expect(main.getByText(text.step)).toBeVisible();
+        await expect(main.getByRole('link', { name: text.startHere, exact: true })).toHaveAttribute('href', '/practices/start-here');
+        await expect(main.getByRole('link', { name: text.previous })).toHaveAttribute('href', '/practices/start-here/saveti-za-nachalo');
+        await expect(main.getByRole('link', { name: text.next })).toHaveCount(0);
+      });
+    });
+  }
+}

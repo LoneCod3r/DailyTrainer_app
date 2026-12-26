@@ -9,8 +9,9 @@ import { START_HERE_PHASES } from '@/modules/kuko-way/handbook';
 
 // Start Here = orientation and first steps only: get to know KUKO WAY, get
 // ready for the first practice, then practise. The handbook's background
-// chapters (fascia, the body, body zones, …) live in Learn — each chapter has
-// exactly one home (modules/kuko-way/handbook.ts), so nothing is duplicated.
+// chapters (fascia, the body, body zones, …) are in Learn, which also lists
+// most of these; every chapter has one page (modules/kuko-way/handbook.ts), so
+// no content is duplicated.
 
 export default function StartHerePage() {
   const locale = getLocale();
