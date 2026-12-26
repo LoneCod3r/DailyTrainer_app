@@ -5,7 +5,7 @@ import { freeVideos } from './content/free-videos';
 import { practiceOverview } from './content/practice-overview';
 import { practitionerGuide } from './content/practitioner-guide';
 import type { FreeVideo, Practice, PracticeOverview, PractitionerGuideSection, StartHereSection } from './types';
-import { LEARN_SECTION_IDS, START_HERE_SECTION_IDS } from './handbook';
+import { LEARN_CHAPTER_IDS, LEARN_SECTION_IDS, START_HERE_SECTION_IDS } from './handbook';
 
 // Static content accessors. The KUKO WAY handbook is fixed reference
 // content for Day 2 (no admin CRUD yet) — see modules/kuko-way/types.ts for
@@ -57,8 +57,8 @@ export function getRelatedPractices(practice: Practice, limit = 3): Practice[] {
     .slice(0, limit);
 }
 
-// Every handbook chapter, in handbook order (the Library's searchable
-// archive). Each chapter's single home is decided in ./handbook.ts.
+// Every handbook chapter, in handbook order. Where each one lives and is
+// listed is decided in ./handbook.ts.
 export function getHandbookSections(): StartHereSection[] {
   return [...startHereSections].sort((a, b) => a.order - b.order);
 }
@@ -87,7 +87,13 @@ export function getStartHereSectionBySlug(slug: string): StartHereSection | unde
   return getStartHereSections().find((s) => s.slug === slug);
 }
 
-// Learn's chapters (understanding and reference), in reading order.
+// The chapters the Learn page lists, in reading order. Some of them have their
+// page under Start Here (handbookSectionHref gives the URL).
+export function getLearnChapters(): StartHereSection[] {
+  return sectionsByIds(LEARN_CHAPTER_IDS);
+}
+
+// The chapters whose own page is /learn/[slug], in reading order.
 export function getLearnSections(): StartHereSection[] {
   return sectionsByIds(LEARN_SECTION_IDS);
 }

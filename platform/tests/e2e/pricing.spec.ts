@@ -46,19 +46,19 @@ test.describe('Programs page (EN)', () => {
     const membership = page.getByTestId('future-product-monthly-membership');
     await expect(membership).toBeVisible();
 
-    // One shared grid: the membership card first, then the four programs.
-    const cards = membership.locator('xpath=..').locator(':scope > *');
+    // The membership card first, then the four programs.
+    const cards = page.getByRole('main').locator('[data-testid^="future-product-"], [data-testid^="program-tile-"]');
     await expect(cards).toHaveCount(5);
     await expect(cards.first()).toHaveAttribute('data-testid', 'future-product-monthly-membership');
 
     for (const [slug, title] of PROGRAMS_EN) {
       const tile = page.getByTestId(`program-tile-${slug}`);
       await expect(tile).toBeVisible();
-      await expect(tile).toContainText(title);
+      await expect(tile).toHaveAccessibleName(`${title} View program`);
       // Still opens the program overview (access is checked there), never a checkout.
       await expect(tile).toHaveAttribute('href', `/practices/programs/${slug}`);
-      await expect(tile.getByText('View program →')).toBeVisible();
-      await expect(tile).not.toContainText(PRICE_TEXT);
+      // The link is the card's only text: no title, description, status or price.
+      await expect(tile).toHaveText('View program');
     }
 
     const main = page.getByRole('main');
@@ -108,114 +108,115 @@ test.describe('Programs page (EN)', () => {
     await expect(main).not.toContainText(/buy now|join now|subscribe/i);
   });
 
-  // Each Reset Program card carries a cover image (in place of a visible
-  // title), so the four program cards are taller than the membership card;
-  // they keep one shared height, and the membership card is not stretched to theirs.
-  test('on a large desktop the five cards share one row with equal width; the program cards share one taller height', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/practices/programs');
-    const ids = ['future-product-monthly-membership', ...PROGRAMS_EN.map(([slug]) => `program-tile-${slug}`)];
-    const boxes = await Promise.all(ids.map((id) => page.getByTestId(id).boundingBox()));
-    const [membership, ...programs] = boxes;
-    for (const box of boxes) {
-      expect(box).not.toBeNull();
-      expect(Math.abs(box!.y - membership!.y)).toBeLessThanOrEqual(1);
-      expect(Math.abs(box!.width - membership!.width)).toBeLessThanOrEqual(1);
-    }
-    for (const box of programs) {
-      expect(Math.abs(box!.height - programs[0]!.height)).toBeLessThanOrEqual(1);
-    }
-    expect(programs[0]!.height).toBeGreaterThan(membership!.height + 1);
-  });
-
-  // Tablet: two equal columns (membership + 1 Day, 3 + 7, then 28 Days alone);
-  // phone: one full-width column in page order. Every program image fills
-  // its card's width and nothing scrolls sideways.
-  for (const [layout, width, columns] of [
-    ['tablet', 820, 2],
-    ['phone', 390, 1],
-  ] as const) {
-    test(`on a ${layout} the cards keep a ${columns}-column grid with a full-width image in every program card`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto('/practices/programs');
-      const ids = ['future-product-monthly-membership', ...PROGRAMS_EN.map(([slug]) => `program-tile-${slug}`)];
-      const boxes = await Promise.all(ids.map((id) => page.getByTestId(id).boundingBox()));
-      const lefts = [...new Set(boxes.map((box) => Math.round(box!.x)))];
-      expect(lefts).toHaveLength(columns);
-      for (const [i, box] of boxes.entries()) {
-        expect(Math.abs(box!.width - boxes[0]!.width)).toBeLessThanOrEqual(1);
-        // Page order: each card is in the next grid cell (row by row).
-        if (i > 0) {
-          const prev = boxes[i - 1]!;
-          if (i % columns === 0) expect(box!.y).toBeGreaterThan(prev.y + prev.height - 1);
-          else expect(Math.abs(box!.y - prev.y)).toBeLessThanOrEqual(1);
+  // The membership card and the four programs share one row on desktops, two
+  // columns on tablets, one on phones, all the same size. Each program card is
+  // its banner (which has the program name drawn in) above a small footer with
+  // the link.
+  for (const locale of ['en', 'bg'] as const) {
+    for (const [width, columns] of [[1440, 5], [1280, 5], [1024, 5], [1000, 2], [768, 2], [640, 2], [600, 1], [375, 1], [320, 1]] as const) {
+      test(`the five cards sit ${columns} per row, banner above the link (${locale}, ${width}px)`, async ({ page, context, baseURL }) => {
+        await context.addCookies([{ name: 'ptd_locale', value: locale, url: baseURL! }]);
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/practices/programs');
+        await page.evaluate(() => document.fonts.ready);
+        const membership = (await page.getByTestId('future-product-monthly-membership').boundingBox())!;
+        const tiles = await Promise.all(
+          PROGRAMS_EN.map(async ([slug]) => {
+            const tile = page.getByTestId(`program-tile-${slug}`);
+            const [card, img, link] = await Promise.all([
+              tile.boundingBox(),
+              tile.locator('img').boundingBox(),
+              tile.getByText(locale === 'bg' ? 'Виж програмата' : 'View program', { exact: true }).boundingBox(),
+            ]);
+            return { card: card!, img: img!, link: link! };
+          }),
+        );
+        const cards = [membership, ...tiles.map((tile) => tile.card)];
+        for (const [i, card] of cards.entries()) {
+          expect(Math.abs(card.width - membership.width)).toBeLessThanOrEqual(1);
+          expect(Math.abs(card.height - membership.height)).toBeLessThanOrEqual(1);
+          // Same row: level with the previous card. New row: entirely below it.
+          if (i % columns) {
+            const previous = cards[i - 1];
+            expect(card.x).toBeGreaterThan(previous.x + previous.width);
+            expect(Math.abs(card.y - previous.y)).toBeLessThanOrEqual(1);
+          } else if (i) {
+            expect(card.y).toBeGreaterThan(cards[i - 1].y + cards[i - 1].height - 1);
+          }
         }
-      }
+        for (const [i, { card, img, link }] of tiles.entries()) {
+          const wide = i === 3;
+          const fit = await page
+            .getByTestId(`program-tile-${PROGRAMS_EN[i][0]}`)
+            .locator('img')
+            .evaluate((el) => [getComputedStyle(el).objectFit, getComputedStyle(el).objectPosition]);
+          expect(fit[0]).toBe('cover');
+          const [x, y] = fit[1].split(' ').map((value) => parseFloat(value) / 100);
+          // The banner spans the card's width, centred above the footer.
+          expect(Math.abs(img.width - card.width)).toBeLessThanOrEqual(3);
+          expect(Math.abs(img.y - card.y - (link.y - img.y - img.height))).toBeLessThanOrEqual(3);
+          // At least 72% of its width shows (80% on the 28-day one), with the
+          // name in view and, on the 28-day banner, the whole person too
+          // (11.5–45% across, 24–92% down; name up to 89%). The logo starts
+          // 11.5% down.
+          const ratio = 1747 / 900;
+          const shownX = Math.min(1, img.width / (img.height * ratio));
+          const shownY = Math.min(1, (img.height * ratio) / img.width);
+          expect(shownX).toBeGreaterThan(wide ? 0.8 : 0.715);
+          expect((1 - shownX) * x).toBeLessThan(wide ? 0.115 : 0.305);
+          expect((1 - shownX) * x + shownX).toBeGreaterThan(wide ? 0.89 : 0.695);
+          expect((1 - shownY) * y).toBeLessThan(wide ? 0.24 : 0.115);
+          expect((1 - shownY) * y + shownY).toBeGreaterThan(wide ? 0.92 : 0.705);
+          expect(link.y).toBeGreaterThanOrEqual(img.y + img.height - 1);
+          expect(card.y + card.height - link.y).toBeLessThan(50);
+          expect(link.y + link.height).toBeLessThanOrEqual(card.y + card.height);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      });
+    }
+  }
+
+  // The link's footer has the colour its banner fades into (one per program,
+  // the same in both themes), with dark text on it.
+  for (const theme of ['light', 'dark'] as const) {
+    test(`the link's footer continues the banner's bottom colour (${theme})`, async ({ page }) => {
+      await page.goto('/practices/programs');
+      if (theme === 'dark') await page.evaluate(() => document.documentElement.classList.add('dark'));
       for (const [slug] of PROGRAMS_EN) {
-        const tile = page.getByTestId(`program-tile-${slug}`);
-        const [card, img] = await Promise.all([tile.boundingBox(), tile.locator('img').boundingBox()]);
-        expect(img!.width).toBeGreaterThan(card!.width * 0.8);
-        expect(img!.x + img!.width).toBeLessThanOrEqual(card!.x + card!.width);
-        expect(img!.height).toBeGreaterThan(100);
+        const link = page.getByTestId(`program-tile-${slug}`).getByText('View program', { exact: true });
+        const { footer, backdrop, contrast } = await link.evaluate((el) => {
+          const channels = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+          const luminance = (color: string) => {
+            const [r, g, b] = channels(color).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const style = getComputedStyle(el);
+          return {
+            footer: channels(style.backgroundColor),
+            backdrop: channels(getComputedStyle(el.previousElementSibling!).backgroundImage.match(/rgba?\([^)]*\)/g)!.pop()!),
+            contrast: (luminance(style.backgroundColor) + 0.05) / (luminance(style.color) + 0.05),
+          };
+        });
+        expect(footer).toEqual(backdrop);
+        expect(contrast).toBeGreaterThan(4.5);
       }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     });
   }
 
-  // The text right below each card's image: the tagline, or (28 days) the phases.
-  const TEXT_BELOW_IMAGE: Record<string, string> = {
-    '1-day': 'A first experience',
-    '3-days': 'A short restart',
-    '7-days': 'The core short course',
-    '28-days': 'Reconnect · Reset',
-  };
-
-  // The cover image shows the program name, so the card's text title is
-  // visually hidden (sr-only) and the image sits directly below the top row
-  // (day label and badge); the name stays in the link's accessible name.
   // The English page uses the English banners (reset-<slug>-en.png); the
   // Bulgarian test below checks the Bulgarian ones.
-  test('every Reset Program card shows its own English cover image in place of a visible title', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+  test('every program tile shows its own English banner, with the title as its alt text', async ({ page }) => {
     await page.goto('/practices/programs');
     await expect(page.getByTestId('future-product-monthly-membership').locator('img')).toHaveCount(0);
-    const imageTops: number[] = [];
     for (const [slug, title] of PROGRAMS_EN) {
       const tile = page.getByTestId(`program-tile-${slug}`);
       const image = tile.locator('img');
       await expect(image).toHaveCount(1);
-      await expect(image).toBeVisible();
+      await tile.scrollIntoViewIfNeeded();
       await expect(image).toHaveAttribute('src', new RegExp(`reset-${slug}-en\\.png`));
-      // Actually loaded, not a broken image.
       await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-      // The name is still announced, but not drawn as text.
-      await expect(tile).toHaveAccessibleName(new RegExp(title));
-      const titleBox = await tile.getByText(title, { exact: true }).boundingBox();
-      expect(titleBox!.width).toBeLessThanOrEqual(1);
-
-      const [card, topRow, img, below] = await Promise.all([
-        tile.boundingBox(),
-        tile.locator(':scope > div').first().boundingBox(),
-        image.boundingBox(),
-        tile.getByText(TEXT_BELOW_IMAGE[slug]).boundingBox(),
-      ]);
-      // Directly below the top row, above the text that follows, inside the card's width.
-      expect(img!.y).toBeGreaterThanOrEqual(topRow!.y + topRow!.height - 1);
-      expect(img!.y - (topRow!.y + topRow!.height)).toBeLessThan(40);
-      expect(below!.y).toBeGreaterThanOrEqual(img!.y + img!.height - 1);
-      expect(img!.x).toBeGreaterThanOrEqual(card!.x);
-      expect(img!.x + img!.width).toBeLessThanOrEqual(card!.x + card!.width);
-      // Clearly visible: most of the card's width, and a real height.
-      expect(img!.width).toBeGreaterThan(card!.width * 0.8);
-      expect(img!.height).toBeGreaterThan(80);
-      imageTops.push(img!.y);
+      await expect(image).toHaveAttribute('alt', title);
     }
-    // The images line up across the row.
-    for (const top of imageTops) expect(Math.abs(top - imageTops[0])).toBeLessThanOrEqual(1);
   });
 
   test('a program overview shows no price, no purchase UI and only an inert action', async ({ page }) => {
@@ -291,20 +292,14 @@ test('Bulgarian: "Месечен абонамент" / "Очаквайте ск�
 
   for (const [slug, title] of PROGRAMS_BG) {
     const tile = page.getByTestId(`program-tile-${slug}`);
-    await expect(tile).toContainText(title);
-    // The image shows the name; the text title is for screen readers only.
-    await expect(tile).toHaveAccessibleName(new RegExp(title));
-    expect((await tile.getByText(title, { exact: true }).boundingBox())!.width).toBeLessThanOrEqual(1);
+    await expect(tile).toHaveAccessibleName(`${title} Виж програмата`);
+    // The link is the card's only text.
+    await expect(tile).toHaveText('Виж програмата');
     // The Bulgarian banner (not the English "-en" one), actually loaded.
     const image = tile.locator('img');
     await expect(image).toHaveAttribute('src', new RegExp(`reset-${slug}\\.png`));
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-    await expect(tile.getByText('Виж програмата →')).toBeVisible();
   }
-  const longest = page.getByTestId('program-tile-28-days');
-  await expect(longest).toContainText('Освобождаване · Възстановяване ·');
-  await expect(longest).toContainText('Свързване · Рестарт');
-  await expect(longest).not.toContainText('Четири седмици, четири фази');
 
   const main = page.getByRole('main');
   await expect(main).not.toContainText(PRICE_TEXT);

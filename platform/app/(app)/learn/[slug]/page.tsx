@@ -4,8 +4,8 @@ import { Container } from '@/components/ui';
 import { HandbookSectionArticle } from '@/components/practices/HandbookSectionArticle';
 import { getLocale } from '@/lib/i18n/get-locale';
 import { getT } from '@/lib/i18n/dictionaries';
-import { getHandbookSectionBySlug, getLearnSectionBySlug, getLearnSections } from '@/modules/kuko-way/service';
-import { handbookSectionHref } from '@/modules/kuko-way/handbook';
+import { getHandbookSectionBySlug, getLearnChapters, getLearnSectionBySlug, getLearnSections } from '@/modules/kuko-way/service';
+import { handbookSectionHref, learnChapterHref } from '@/modules/kuko-way/handbook';
 import { localize } from '@/modules/kuko-way/types';
 
 export function generateStaticParams() {
@@ -29,7 +29,9 @@ export default function LearnSectionPage({ params }: { params: { slug: string } 
 
   const locale = getLocale();
   const t = getT(locale);
-  const sections = getLearnSections();
+  // Previous / next follow Learn's whole list, including the chapters whose
+  // page is under Start Here.
+  const sections = getLearnChapters();
   const index = sections.findIndex((s) => s.id === section.id);
 
   return (
@@ -42,6 +44,7 @@ export default function LearnSectionPage({ params }: { params: { slug: string } 
         eyebrow={t('learn.bodyTitle')}
         prev={sections[index - 1]}
         next={sections[index + 1]}
+        hrefOf={learnChapterHref}
         end={{ href: '/practices', label: t('practiceSession.nextQuestion') }}
       />
     </Container>

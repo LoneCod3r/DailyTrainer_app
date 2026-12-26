@@ -178,7 +178,10 @@ describe('the FAQ stays first', () => {
     ['Practices are a substitute for medical care?', 'medical'],
     ['Къде да намеря правилата и помощта?', 'policies'],
     ['Where can I find practices?', 'practices'],
-    ['Where are the articles on fascia?', 'learn'],
+    ['Where are the articles on fascia?', 'articles'],
+    ['Къде мога да чета статии?', 'articles'],
+    ['What is in the Library?', 'library'],
+    ['Какво има в „Библиотека“?', 'library'],
   ])('%s → FAQ %s', (question, id) => {
     const answer = answerQuestion(question);
     // "Where do I start?" gets the actual first steps, which cover what the

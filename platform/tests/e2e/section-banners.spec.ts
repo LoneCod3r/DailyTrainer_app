@@ -5,10 +5,10 @@ import { AUTH_STORAGE_STATE } from './fixtures/data';
 import { switchLanguage } from './fixtures/language-helpers';
 
 // The client's title banners on Journey (progress card) and
-// Learn (above the handbook chapters): one rendition per language, whole and
+// the Library (above its materials): one rendition per language, whole and
 // not clickable. The hydration banners are prepared but shown nowhere.
 const PROGRESS = 'journey-progress-banner';
-const GUIDES = 'learn-guides-banner';
+const GUIDES = 'library-guides-banner';
 
 async function setLocale(page: Page, locale: 'bg' | 'en', baseURL: string) {
   await page.context().addCookies([{ name: 'ptd_locale', value: locale, url: baseURL }]);
@@ -50,18 +50,26 @@ for (const locale of ['bg', 'en'] as const) {
       await expect(main.locator('a[href="/login?callbackUrl=/journey"]')).toBeVisible();
     });
 
-    test(`Learn: guides banner between heading and chapters (${locale}, ${width}px)`, async ({ page, baseURL }) => {
+    test(`Library: guides banner above the materials, hidden while searching, not on Learn (${locale}, ${width}px)`, async ({
+      page,
+      baseURL,
+    }) => {
       await setLocale(page, locale, baseURL!);
       await page.setViewportSize({ width, height: 900 });
-      await page.goto('/learn');
+      await page.goto('/practices/library');
       const box = await expectImage(page, GUIDES, `/learn/guides-${locale}.webp`);
-      const section = page.getByTestId('learn-handbook');
-      const heading = (await section.getByRole('heading', { level: 2 }).boundingBox())!;
-      const list = (await section.locator('ol').boundingBox())!;
-      expect(box.y).toBeGreaterThan(heading.y + heading.height);
-      expect(box.y + box.height).toBeLessThan(list.y);
+      const guides = (await page.getByTestId('library-guides').boundingBox())!;
+      const search = page.getByRole('main').getByRole('searchbox');
+      const field = (await search.boundingBox())!;
+      expect(box.y).toBeGreaterThan(field.y + field.height);
+      expect(box.y + box.height).toBeLessThan(guides.y);
       expect(box.width).toBeLessThan(650);
-      await expect(section.locator('ol a')).toHaveCount(5);
+      await search.fill('fascia');
+      await expect(page.getByTestId(GUIDES)).toHaveCount(0);
+
+      await page.goto('/learn');
+      await expect(page.getByTestId('learn-handbook').locator('ol a')).toHaveCount(10);
+      await expect(page.getByRole('main').locator('img')).toHaveCount(0);
     });
   }
 }
@@ -69,7 +77,7 @@ for (const locale of ['bg', 'en'] as const) {
 test('both banners follow the language switch', async ({ page }) => {
   for (const [path, testId, file] of [
     ['/journey', PROGRESS, '/journey/progress-tracking'],
-    ['/learn', GUIDES, '/learn/guides'],
+    ['/practices/library', GUIDES, '/learn/guides'],
   ] as const) {
     await page.goto(path);
     await expectImage(page, testId, `${file}-en.webp`);

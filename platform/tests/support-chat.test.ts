@@ -39,7 +39,7 @@ describe('matchFaq', () => {
     ['Where can I find practices?', 'practices'],
     ['Къде да намеря практиките?', 'practices'],
     ['What is in the Learn section?', 'learn'],
-    ['Къде са статиите за фасциите?', 'learn'],
+    ['Къде са статиите за фасциите?', 'articles'],
     ['Are there any videos?', 'videos'],
     ['Има ли безплатни видеа?', 'videos'],
     ['How much does a program cost?', 'pricing'],

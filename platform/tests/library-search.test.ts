@@ -18,6 +18,7 @@ const input: LibrarySearchInput = {
   practices: getTopLevelPractices(),
   subPractices: getSubPractices(),
   sections: getHandbookSections(),
+  articles: [],
   programs: getVisiblePrograms(),
 };
 
@@ -257,6 +258,35 @@ describe('visibility rules are respected', () => {
   });
 });
 
+describe('browsing lists the Library’s own materials only', () => {
+  const articles = [
+    { slug: 'morning', title: 'Сутрешен ритъм', excerpt: 'Кратък текст за хидратация.' },
+    { slug: 'plain', title: 'No summary here' },
+  ];
+
+  it('guides, top-level practices and published articles — no Learn chapters, no programs', () => {
+    const r = searchLibrary({ ...input, articles }, '');
+    expect(r.sections.map((s) => s.slug)).toEqual(['saveti-za-nachalo']);
+    expect(r.practices).toHaveLength(15);
+    expect(r.articles).toEqual(articles);
+    expect(r.programs).toEqual([]);
+  });
+
+  it('a search still finds Learn chapters and programs', () => {
+    expect(sectionSlugs('Какво е фасция?')).toEqual(['kakvo-e-fastsiya']);
+    expect(sectionSlugs('Our Beliefs')).toEqual(['nashite-ubezhdeniya']);
+    expect(programSlugs('28 Day Reset')).toEqual(['28-days']);
+  });
+
+  it('finds articles by title or summary', () => {
+    const slugs = (q: string) => searchLibrary({ ...input, articles }, q).articles.map((a) => a.slug);
+    expect(slugs('сутрешен')).toEqual(['morning']);
+    expect(slugs('хидратация')).toEqual(['morning']);
+    expect(slugs('summary')).toEqual(['plain']);
+    expect(slugs('zzqqxx')).toEqual([]);
+  });
+});
+
 describe('resetting the search', () => {
   it('an empty or whitespace-only query has no ?q= at all', () => {
     expect(librarySearchHref('')).toBe('/practices/library');
@@ -278,8 +308,8 @@ describe('resetting the search', () => {
     for (const cleared of ['', '   ']) {
       const r = searchLibrary(input, cleared, 'en');
       expect(r.practices).toEqual(input.practices); // top-level browsing list, no sub-practices
-      expect(r.sections).toEqual(input.sections);
-      expect(r.programs).toEqual(input.programs);
+      expect(r.sections.map((s) => s.id)).toEqual(['getting-started-tips']); // only the practical guide
+      expect(r.programs).toEqual([]); // programs are never browsed here
       expect(r.excerpts).toEqual({}); // no stale excerpts or highlights
     }
   });
@@ -294,8 +324,9 @@ describe('resetting the search', () => {
 
   it('numbering after a reset and a new search starts at 1 again on every tab', () => {
     const r = searchLibrary(input, 'reset', 'en');
-    const counts = { sections: r.sections.length, practices: r.practices.length, programs: r.programs.length };
-    expect(resultNumberStarts(counts, { learn: false, practices: false, programs: true }).programs).toBe(1);
-    expect(resultNumberStarts(counts, { learn: true, practices: true, programs: true }).sections).toBe(1);
+    const counts = { guides: 0, practices: r.practices.length, articles: 0, learn: r.sections.length, programs: r.programs.length };
+    const none = { guides: false, practices: false, articles: false, learn: false, programs: false };
+    expect(resultNumberStarts(counts, { ...none, practices: true }).practices).toBe(1);
+    expect(resultNumberStarts(counts, { guides: true, practices: true, articles: true, learn: true, programs: true }).guides).toBe(1);
   });
 });

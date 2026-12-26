@@ -17,6 +17,7 @@ const input: LibrarySearchInput = {
   practices: getTopLevelPractices(),
   subPractices: getSubPractices(),
   sections: getHandbookSections(),
+  articles: [],
   programs: getVisiblePrograms(),
 };
 
@@ -336,21 +337,22 @@ describe('result-count wording is unchanged', () => {
 });
 
 describe('result numbering', () => {
-  const counts = { sections: 2, practices: 3, programs: 4 };
+  const counts = { guides: 1, practices: 3, articles: 2, learn: 2, programs: 4 };
+  const everything = { guides: true, practices: true, articles: true, learn: true, programs: true };
+  const nothing = { guides: false, practices: false, articles: false, learn: false, programs: false };
 
-  it('numbers all visible results 1, 2, 3… in display order (Learn, Practices, Programs)', () => {
-    expect(resultNumberStarts(counts, { learn: true, practices: true, programs: true })).toEqual({ sections: 1, practices: 3, programs: 6 });
+  it('numbers all visible results 1, 2, 3… in display order (Library groups, then Learn and Programs)', () => {
+    expect(resultNumberStarts(counts, everything)).toEqual({ guides: 1, practices: 2, articles: 5, learn: 7, programs: 9 });
   });
 
   it('restarts at 1 for the group shown on its own tab', () => {
-    expect(resultNumberStarts(counts, { learn: false, practices: true, programs: false }).practices).toBe(1);
-    expect(resultNumberStarts(counts, { learn: false, practices: false, programs: true }).programs).toBe(1);
-    expect(resultNumberStarts(counts, { learn: true, practices: false, programs: false }).sections).toBe(1);
+    for (const group of ['guides', 'practices', 'articles'] as const) {
+      expect(resultNumberStarts(counts, { ...nothing, [group]: true })[group]).toBe(1);
+    }
   });
 
   it('skips empty groups without leaving gaps', () => {
-    expect(resultNumberStarts({ sections: 0, practices: 3, programs: 1 }, { learn: true, practices: true, programs: true })).toEqual({
-      sections: 1,
+    expect(resultNumberStarts({ guides: 0, practices: 3, articles: 0, learn: 0, programs: 1 }, everything)).toMatchObject({
       practices: 1,
       programs: 4,
     });

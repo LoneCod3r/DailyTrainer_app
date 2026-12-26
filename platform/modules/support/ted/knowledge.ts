@@ -283,7 +283,7 @@ export const SITE_PAGES: SitePage[] = [
     href: '/practices/library',
     title: t((d) => d.library.title),
     names: [t((d) => d.library.title), pair('библиотеката', 'the library')],
-    facts: [t((d) => d.library.subtitle), t((d) => d.practices.libraryDesc), t((d) => d.library.handbookDesc)],
+    facts: [t((d) => d.library.subtitle), t((d) => d.practices.libraryDesc), t((d) => d.library.guidesDesc)],
   },
   {
     id: 'free-videos',
